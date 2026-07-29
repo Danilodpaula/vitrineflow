@@ -1,0 +1,156 @@
+# Arquitetura inicial do VitrineFlow
+
+## Objetivo
+
+Manter o MVP simples, executável localmente e preparado para crescer sem introduzir serviços desnecessários antes da validação comercial.
+
+## Visão geral
+
+```mermaid
+flowchart LR
+    S[Fontes permitidas] --> A[n8n: importação e agendamento]
+    A --> B[ASP.NET Core API]
+    B --> D[(PostgreSQL)]
+    B --> W[Verificador de presença digital]
+    W --> D
+    D --> P[Painel administrativo React]
+    P --> H{Aprovação humana}
+    H -->|Aprovar preview| G[Gerador de templates]
+    G --> Q[Testes de qualidade]
+    Q --> P
+    H -->|Aprovar contato| E[Fluxo comercial controlado]
+    E --> D
+```
+
+## Componentes
+
+### Backend
+
+Responsável por:
+
+- normalização e deduplicação de empresas;
+- regras de privacidade e retenção;
+- classificação da presença digital;
+- pontuação de oportunidades;
+- fila de aprovações humanas;
+- auditoria de decisões;
+- API consumida pelo painel e pelas automações.
+
+Tecnologia inicial: ASP.NET Core Web API com arquitetura modular. Não será dividido em microsserviços no MVP.
+
+### Banco de dados
+
+PostgreSQL armazenará:
+
+- empresas e fontes;
+- verificações de website;
+- evidências e pontuações;
+- aprovações;
+- histórico de contatos;
+- lista de bloqueio;
+- metadados de previews.
+
+Dados reais não serão enviados ao Git nem incluídos em fixtures públicas.
+
+### Painel administrativo
+
+Aplicação React, TypeScript e Vite para uso exclusivo do Danilo.
+
+Telas previstas no MVP:
+
+- resumo do funil;
+- fila de oportunidades;
+- detalhes e evidências do lead;
+- central de aprovações;
+- previews;
+- histórico de contato e bloqueios.
+
+O painel será a fonte completa de detalhes. Mensagens futuras pelo WhatsApp apresentarão somente resumos e links temporários.
+
+### Automações
+
+O n8n será responsável por:
+
+- execuções diárias;
+- importação de fontes permitidas;
+- disparo de verificações;
+- expiração de leads e previews;
+- lembretes e aprovações futuras;
+- integração comercial após autorização.
+
+A lógica central e as decisões de segurança permanecerão no backend. O n8n não substituirá as regras de negócio.
+
+### Templates e previews
+
+Templates controlados para:
+
+- climatização e refrigeração;
+- serviços elétricos;
+- oficinas e autoelétricas.
+
+Marcenarias poderão utilizar uma variação de reconstrução quando houver conteúdo autorizado suficiente.
+
+Todo preview deverá ser:
+
+- privado;
+- identificado como demonstração não oficial;
+- não indexável;
+- sem formulário ativo;
+- baseado somente em informações confirmadas ou marcadas como provisórias;
+- submetido a testes e aprovação humana.
+
+### Infraestrutura
+
+O ambiente local será orquestrado com Docker Compose, inicialmente contendo:
+
+- PostgreSQL;
+- backend;
+- painel administrativo;
+- n8n;
+- serviço ou aplicação de templates.
+
+Produção será definida somente depois da validação local.
+
+## Fluxo principal
+
+1. O n8n importa empresas de fontes permitidas.
+2. O backend valida, normaliza e remove duplicidades.
+3. O sistema procura e avalia a presença digital.
+4. A oportunidade recebe pontuação e evidências.
+5. Somente leads aprovados entram na geração de preview.
+6. O preview passa por testes automáticos.
+7. Danilo aprova, recusa ou adia.
+8. O primeiro contato ocorre somente após aprovação humana.
+9. Publicação, proposta e cobrança também exigem aprovação.
+
+## Pontos obrigatórios de aprovação humana
+
+- domínio oficial provável;
+- canal comercial público;
+- pontuação de capacidade e necessidade;
+- diagnóstico apresentado ao negócio;
+- uso de conteúdo existente;
+- geração e versão final do preview;
+- primeiro contato;
+- proposta;
+- publicação;
+- cobrança.
+
+## Segurança e privacidade
+
+- Não usar scraping do Google Maps.
+- Não armazenar CPF, quadro societário ou dados sensíveis.
+- Não reutilizar fotos, logos, avaliações ou textos sem autorização.
+- Guardar fonte, data, confiança e responsável pela verificação.
+- Aplicar prazos de retenção e bloqueio operacional.
+- Manter segredos em variáveis de ambiente ou cofres de credenciais.
+- Usar logs de auditoria para ações críticas.
+
+## Decisões de simplicidade do MVP
+
+- Monorepositório em vez de vários repositórios.
+- Aplicação modular em vez de microsserviços.
+- Um único banco PostgreSQL.
+- Um único usuário interno.
+- Templates controlados em vez de geração irrestrita de código por lead.
+- Integrações externas atrás de interfaces para permitir troca de fornecedor.
