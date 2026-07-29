@@ -17,48 +17,155 @@ Em 30 dias, o VitrineFlow deverá ser capaz de:
 7. exigir aprovação humana antes de contato, publicação ou cobrança;
 8. apoiar os primeiros contatos e propostas comerciais.
 
-## Segmentos do piloto
-
-- Climatização e refrigeração.
-- Eletricistas e manutenção elétrica.
-- Oficinas mecânicas e autoelétricas.
-- Marcenarias e móveis planejados apenas em oportunidades de reconstrução com conteúdo prévio aproveitável.
-
 ## Estrutura do monorepositório
 
 ```text
 vitrineflow/
-├── backend/              # API, regras de negócio, persistência e workers
-├── admin-web/            # painel interno de oportunidades e aprovações
+├── backend/              # API ASP.NET Core
+├── admin-web/            # painel interno React + TypeScript + Vite
 ├── website-templates/    # templates e geração de previews privados
-├── automation/           # workflows exportados do n8n
-├── infrastructure/       # Docker Compose e configurações locais
+├── automation/           # arquivos e workflows do n8n
+├── infrastructure/       # configurações adicionais de infraestrutura
 ├── docs/                 # arquitetura, segurança e decisões do produto
+├── docker-compose.yml    # ambiente local completo
 ├── .env.example          # nomes de variáveis, sem segredos reais
-├── .gitignore
 └── README.md
 ```
 
-## Arquitetura inicial
+## Serviços locais
 
-- **Backend:** ASP.NET Core Web API.
-- **Banco de dados:** PostgreSQL.
-- **Painel interno:** React, TypeScript e Vite.
-- **Automação:** n8n.
-- **Templates:** aplicações web mobile-first alimentadas por dados estruturados.
-- **Infraestrutura local:** Docker Compose.
+| Serviço | Endereço local | Uso |
+| --- | --- | --- |
+| Painel administrativo | http://localhost:5173 | Interface interna |
+| Backend | http://localhost:8080 | API ASP.NET Core |
+| Swagger | http://localhost:8080/swagger | Documentação e testes da API |
+| Health check | http://localhost:8080/health | Estado do backend |
+| Banco de dados | http://localhost:8080/health/database | Teste da conexão com PostgreSQL |
+| n8n | http://localhost:5678 | Automações |
+| PostgreSQL | localhost:5432 | Banco local |
 
-A arquitetura completa está em [`docs/architecture.md`](docs/architecture.md).
+As portas podem ser alteradas no arquivo `.env`.
 
-## Princípios obrigatórios
+## Pré-requisitos
 
-- Qualidade antes de volume.
-- Dados mínimos e rastreáveis.
-- Nenhum scraping do Google Maps.
-- Nenhum conteúdo reutilizado sem autorização.
-- Nenhum contato, publicação ou cobrança sem aprovação humana.
-- Demonstrações privadas, não oficiais e não indexadas.
-- Segredos apenas em arquivos locais ou gerenciadores de credenciais.
+- Docker Desktop ou Docker Engine com Docker Compose v2.
+- Portas `5173`, `5432`, `5678` e `8080` livres, ou portas alternativas configuradas no `.env`.
+
+Não é necessário instalar .NET, Node.js, PostgreSQL ou n8n diretamente na máquina.
+
+## Configuração inicial
+
+Crie o arquivo local de variáveis:
+
+```bash
+cp .env.example .env
+```
+
+No PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Antes de iniciar, substitua no `.env` pelo menos:
+
+- `POSTGRES_PASSWORD`;
+- `N8N_ENCRYPTION_KEY`.
+
+Use somente credenciais locais. O arquivo `.env` está ignorado pelo Git.
+
+## Executar o ambiente
+
+Construa as imagens e inicie todos os serviços:
+
+```bash
+docker compose up --build -d
+```
+
+Acompanhe os logs:
+
+```bash
+docker compose logs -f
+```
+
+Confira o estado dos containers:
+
+```bash
+docker compose ps
+```
+
+Todos os containers devem aparecer como `running` e os serviços com health check devem ficar `healthy`.
+
+## Validar a comunicação
+
+Backend:
+
+```bash
+curl http://localhost:8080/health
+```
+
+PostgreSQL por meio do backend:
+
+```bash
+curl http://localhost:8080/health/database
+```
+
+Resposta esperada do banco:
+
+```json
+{
+  "status": "healthy",
+  "database": "postgresql"
+}
+```
+
+O painel administrativo exibe `API conectada` quando consegue acessar o backend.
+
+## Parar e reiniciar
+
+Parar os containers sem apagar os dados:
+
+```bash
+docker compose down
+```
+
+Reiniciar:
+
+```bash
+docker compose up -d
+```
+
+Os dados do PostgreSQL e do n8n permanecem nos volumes nomeados:
+
+- `vitrineflow_postgres_data`;
+- `vitrineflow_n8n_data`.
+
+Para apagar containers **e os dados persistidos**:
+
+```bash
+docker compose down -v
+```
+
+Esse comando é destrutivo e deve ser usado somente quando você realmente quiser zerar o ambiente local.
+
+## Comandos úteis
+
+```bash
+# Reconstruir apenas o backend
+docker compose up --build -d backend
+
+# Reconstruir apenas o painel
+docker compose up --build -d admin-web
+
+# Ver logs de um serviço
+docker compose logs -f backend
+
+# Abrir um terminal no PostgreSQL
+docker compose exec postgres psql -U vitrineflow -d vitrineflow
+
+# Ver volumes persistentes
+docker volume ls | grep vitrineflow
+```
 
 ## Segurança
 
@@ -72,9 +179,15 @@ Nunca envie para o Git:
 
 Use `.env.example` apenas como referência e mantenha as credenciais reais fora do repositório.
 
-## Execução local
+## Arquitetura
 
-A execução ainda não está disponível nesta etapa. Na próxima tarefa técnica serão criados o `docker-compose.yml`, os projetos iniciais e os comandos de inicialização.
+- **Backend:** ASP.NET Core Web API.
+- **Banco de dados:** PostgreSQL.
+- **Painel interno:** React, TypeScript e Vite.
+- **Automação:** n8n.
+- **Infraestrutura local:** Docker Compose.
+
+A arquitetura completa está em [`docs/architecture.md`](docs/architecture.md).
 
 ## Uso
 
