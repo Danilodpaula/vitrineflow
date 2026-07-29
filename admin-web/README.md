@@ -1,0 +1,29 @@
+# Admin Web
+
+Painel interno do VitrineFlow, desenvolvido com React, TypeScript e Vite.
+
+## Usuário
+
+Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou múltiplos perfis.
+
+## Telas previstas
+
+- resumo do funil;
+- oportunidades qualificadas;
+- detalhes do negócio e fontes;
+- diagnóstico mobile e técnico;
+- pontuação e justificativas;
+- central de aprovações;
+- previews privados;
+- histórico de contato;
+- lista de bloqueio;
+- configurações básicas.
+
+## Regras de interface
+
+- Mobile-first, mesmo sendo um painel interno.
+- Evidências sempre visíveis ao lado das pontuações.
+- Ações críticas com confirmação.
+- Aprovar, recusar e adiar devem registrar usuário, data e motivo.
+- Nenhum segredo será exposto ao navegador.
+- Links enviados pelo WhatsApp futuro terão expiração e exigirão autenticação.
