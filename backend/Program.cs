@@ -16,6 +16,16 @@ app.UseCors();
 app.UseSwagger();
 app.UseSwaggerUI();
 
+try
+{
+    await DatabaseMigrator.ApplyAsync(app.Configuration, app.Lifetime.ApplicationStopping);
+}
+catch (Exception exception)
+{
+    app.Logger.LogError(exception, "Database migration failed during startup.");
+    throw;
+}
+
 app.MapGet("/", () => Results.Ok(new
 {
     application = "VitrineFlow API",
@@ -24,6 +34,54 @@ app.MapGet("/", () => Results.Ok(new
 }));
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+
+app.MapPost("/database/migrations/apply", async (IConfiguration configuration, CancellationToken cancellationToken) =>
+    {
+        try
+        {
+            var migrations = await DatabaseMigrator.ApplyAsync(configuration, cancellationToken);
+            return Results.Ok(new { status = "ok", migrations });
+        }
+        catch (Exception exception)
+        {
+            return Results.Problem(
+                title: "Database migration failed",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    })
+    .WithTags("Database")
+    .WithSummary("Applies pending database migrations.");
+
+app.MapGet("/database/migrations", async (IConfiguration configuration, CancellationToken cancellationToken) =>
+    {
+        try
+        {
+            var migrations = await DatabaseMigrator.ListAppliedAsync(configuration, cancellationToken);
+            return Results.Ok(new { status = "ok", migrations });
+        }
+        catch (Exception exception)
+        {
+            return Results.Problem(
+                title: "Could not list database migrations",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    })
+    .WithTags("Database")
+    .WithSummary("Lists applied database migrations.");
+
+app.MapPost("/test-businesses", BusinessRepository.CreateTestBusinessAsync)
+    .WithTags("Test businesses")
+    .WithSummary("Creates a fictitious local business with a mandatory source and obtained date.");
+
+app.MapGet("/test-businesses", BusinessRepository.ListTestBusinessesAsync)
+    .WithTags("Test businesses")
+    .WithSummary("Lists fictitious local businesses.");
+
+app.MapGet("/test-businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync)
+    .WithTags("Test businesses")
+    .WithSummary("Gets a fictitious local business by id.");
 
 app.MapGet("/leads/qualification", () => Results.Ok(LeadQualificationSamples.GetQualifiedLeads()))
     .WithTags("Lead qualification")

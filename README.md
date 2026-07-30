@@ -41,6 +41,8 @@ vitrineflow/
 | Swagger | http://localhost:8080/swagger | Documentação e testes da API |
 | Health check | http://localhost:8080/health | Estado do backend |
 | Banco de dados | http://localhost:8080/health/database | Teste da conexão com PostgreSQL |
+| Migrações | http://localhost:8080/database/migrations | Migrações aplicadas |
+| Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
 | n8n | http://localhost:5678 | Automações |
 | n8n health check | http://localhost:5678/healthz | Estado do n8n |
 | PostgreSQL | localhost:5432 | Banco local |
@@ -134,6 +136,27 @@ Resposta esperada do banco:
 ```
 
 O painel administrativo exibe `API conectada` quando consegue acessar o backend.
+
+Migrações aplicadas:
+
+```bash
+curl http://localhost:8080/database/migrations
+```
+
+Cadastro de empresa fictícia:
+
+```bash
+curl -X POST http://localhost:8080/test-businesses \
+  -H "Content-Type: application/json" \
+  -d '{
+    "displayName": "Empresa Ficticia de Teste",
+    "segment": "Climatizacao e refrigeracao",
+    "city": "Manaus",
+    "state": "AM",
+    "sourceName": "Teste local manual",
+    "obtainedAt": "2026-07-30"
+  }'
+```
 
 n8n:
 
