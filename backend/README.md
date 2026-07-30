@@ -35,3 +35,15 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - Toda decisão automática relevante deve guardar pontuação, evidências e versão da regra.
 - Ações críticas devem gerar registro de auditoria.
 - Dados proibidos devem ser descartados antes da persistência.
+
+## Endpoints locais iniciais
+
+- `GET /health`: saúde do backend.
+- `GET /health/database`: conexão com PostgreSQL.
+- `POST /database/migrations/apply`: aplica migrações pendentes.
+- `GET /database/migrations`: lista migrações aplicadas.
+- `POST /test-businesses`: cadastra uma empresa fictícia local, exigindo `sourceName` e `obtainedAt`.
+- `GET /test-businesses`: lista empresas fictícias locais.
+- `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
+
+O endpoint de cadastro aceita somente registros fictícios e não recebe telefone, e-mail pessoal, CPF, quadro societário ou qualquer dado real de contato.
