@@ -25,6 +25,26 @@ app.MapGet("/", () => Results.Ok(new
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
+app.MapGet("/leads/qualification", () => Results.Ok(LeadQualificationSamples.GetQualifiedLeads()))
+    .WithTags("Lead qualification")
+    .WithSummary("Lists leads scored by investment capacity, digital need and sales ease.");
+
+app.MapGet("/preview-queue", () =>
+    {
+        var leads = LeadQualificationSamples
+            .GetQualifiedLeads()
+            .Where(lead => lead.Decision.CanEnterPreviewQueue);
+
+        return Results.Ok(leads);
+    })
+    .WithTags("Lead qualification")
+    .WithSummary("Lists only leads qualified and manually reviewed for preview generation.");
+
+app.MapPost("/leads/qualification/evaluate", (LeadQualificationInput input) =>
+    Results.Ok(LeadQualificationEngine.Evaluate(input)))
+    .WithTags("Lead qualification")
+    .WithSummary("Evaluates a lead using observable business signals and manual confirmations.");
+
 app.MapGet("/health/database", async (IConfiguration configuration, CancellationToken cancellationToken) =>
 {
     var connectionString = configuration.GetConnectionString("DefaultConnection");
