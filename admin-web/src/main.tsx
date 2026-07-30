@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const apiUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+const apiUrl = import.meta.env.VITE_API_URL ?? '/api';
 
 function App() {
   const [status, setStatus] = useState('Verificando...');

@@ -42,9 +42,16 @@ vitrineflow/
 | Health check | http://localhost:8080/health | Estado do backend |
 | Banco de dados | http://localhost:8080/health/database | Teste da conexão com PostgreSQL |
 | n8n | http://localhost:5678 | Automações |
+| n8n health check | http://localhost:5678/healthz | Estado do n8n |
 | PostgreSQL | localhost:5432 | Banco local |
 
 As portas podem ser alteradas no arquivo `.env`.
+
+Os containers se comunicam pela rede Docker `vitrineflow-network`:
+
+- `backend` acessa PostgreSQL em `postgres:5432`;
+- `n8n` acessa PostgreSQL em `postgres:5432`;
+- `admin-web` chama o backend por `/api`, proxyado pelo Nginx para `backend:8080`.
 
 ## Pré-requisitos
 
@@ -70,9 +77,16 @@ Copy-Item .env.example .env
 Antes de iniciar, substitua no `.env` pelo menos:
 
 - `POSTGRES_PASSWORD`;
-- `N8N_ENCRYPTION_KEY`.
+- `N8N_ENCRYPTION_KEY`;
+- `PREVIEW_SIGNING_KEY`.
 
 Use somente credenciais locais. O arquivo `.env` está ignorado pelo Git.
+
+Valide a configuração efetiva do Compose sem imprimir variáveis resolvidas:
+
+```bash
+docker compose config --quiet
+```
 
 ## Executar o ambiente
 
@@ -121,7 +135,19 @@ Resposta esperada do banco:
 
 O painel administrativo exibe `API conectada` quando consegue acessar o backend.
 
+n8n:
+
+```bash
+curl http://localhost:5678/healthz
+```
+
 ## Parar e reiniciar
+
+Reiniciar os containers sem apagar os dados:
+
+```bash
+docker compose restart
+```
 
 Parar os containers sem apagar os dados:
 
@@ -139,6 +165,16 @@ Os dados do PostgreSQL e do n8n permanecem nos volumes nomeados:
 
 - `vitrineflow_postgres_data`;
 - `vitrineflow_n8n_data`.
+
+Para validar a persistência do PostgreSQL, crie um registro de teste, reinicie os containers e consulte novamente:
+
+```bash
+docker compose exec postgres sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE TABLE IF NOT EXISTS local_persistence_check (id integer primary key); INSERT INTO local_persistence_check (id) VALUES (1) ON CONFLICT (id) DO NOTHING;"'
+docker compose restart
+docker compose exec postgres sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id FROM local_persistence_check WHERE id = 1;"'
+```
+
+Para validar a persistência do n8n, crie um workflow local de teste pela interface, reinicie com `docker compose restart` e confirme que o workflow continua listado.
 
 Para apagar containers **e os dados persistidos**:
 

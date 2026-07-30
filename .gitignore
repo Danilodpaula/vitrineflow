@@ -29,6 +29,7 @@ build/
 .yarn/cache/
 .yarn/install-state.gz
 .pnp.*
+*.tsbuildinfo
 coverage-final.json
 
 # n8n local state and exports containing credentials
