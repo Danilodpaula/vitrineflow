@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">VitrineFlow</title>
+  <rect width="64" height="64" rx="16" fill="#2D352A"/>
+  <circle cx="30" cy="34" r="20" fill="#F9FEF9"/>
+  <circle cx="30" cy="34" r="11" fill="#365D2F"/>
+  <path d="M43 7c8 1 13 6 14 14-8 1-14-2-17-8 0-2 1-4 3-6Z" fill="#7CAA72"/>
+</svg>
