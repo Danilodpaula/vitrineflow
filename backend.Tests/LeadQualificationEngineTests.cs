@@ -1,0 +1,151 @@
+using Xunit;
+
+public sealed class LeadQualificationEngineTests
+{
+    [Fact]
+    public void CapacityAt22_DoesNotTriggerCapacityBlock()
+    {
+        var input = BaseInput() with
+        {
+            IsActive = true,
+            YearsInOperation = 1,
+            HasVisibleCommercialStructure = true,
+            HasOrganizedCommercialChannels = true,
+            HasRecentPublicActivity = true,
+            HasOwnWebsite = false,
+            HasFragmentedOrInconsistentInformation = true,
+            HasPublicCommercialContact = true,
+            ProblemHasDemonstrableEvidence = true
+        };
+
+        var result = LeadQualificationEngine.Evaluate(input);
+
+        Assert.Equal(22, result.InvestmentCapacity.Score);
+        Assert.DoesNotContain(result.Decision.Reasons, reason => reason.StartsWith("Capacidade provável"));
+    }
+
+    [Fact]
+    public void NeedAt22_DoesNotTriggerNeedBlock()
+    {
+        var input = BaseInput() with
+        {
+            IsActive = true,
+            YearsInOperation = 3,
+            OffersHighValueOrRecurringServices = true,
+            HasOrganizedCommercialChannels = true,
+            HasRecentPublicActivity = true,
+            HasOwnWebsite = false,
+            HasVisibleContactOrQuote = false,
+            HasFragmentedOrInconsistentInformation = true,
+            HasPublicCommercialContact = true,
+            ProblemHasDemonstrableEvidence = true,
+            DecisionLikelyConcentrated = true
+        };
+
+        var result = LeadQualificationEngine.Evaluate(input);
+
+        Assert.Equal(22, result.DigitalNeed.Score);
+        Assert.DoesNotContain(result.Decision.Reasons, reason => reason.Contains("Necessidade digital abaixo"));
+    }
+
+    [Fact]
+    public void ScoreAt60_RequiresManualReview()
+    {
+        var input = BaseInput() with
+        {
+            IsActive = true,
+            YearsInOperation = 3,
+            HasVisibleCommercialStructure = true,
+            OffersHighValueOrRecurringServices = true,
+            HasOwnWebsite = false,
+            HasVisibleContactOrQuote = false,
+            HasFragmentedOrInconsistentInformation = true,
+            HasUsefulContentWithAuthorizationPotential = true,
+            HasPublicCommercialContact = true,
+            ProblemHasDemonstrableEvidence = true
+        };
+
+        var result = LeadQualificationEngine.Evaluate(input);
+
+        Assert.Equal(60, result.FinalScore);
+        Assert.Equal("manual_review", result.Decision.Priority);
+        Assert.False(result.Decision.CanEnterPreviewQueue);
+    }
+
+    [Fact]
+    public void ScoreAt75_RequiresBothHumanConfirmationsBeforePreview()
+    {
+        var input = BaseInput() with
+        {
+            IsActive = true,
+            YearsInOperation = 3,
+            HasVisibleCommercialStructure = true,
+            OffersHighValueOrRecurringServices = true,
+            HasOrganizedCommercialChannels = true,
+            HasRecentPublicActivity = true,
+            HasOwnWebsite = true,
+            WebsiteWorksWellOnMobile = false,
+            WebsiteIsSlowOrHardToNavigate = true,
+            HasBrokenLinks = true,
+            HasVisibleContactOrQuote = false,
+            HasFragmentedOrInconsistentInformation = true,
+            HasUsefulContentWithAuthorizationPotential = true,
+            HasPublicCommercialContact = true,
+            ProblemHasDemonstrableEvidence = true,
+            ScopeFitsControlledPackage = true
+        };
+
+        var pending = LeadQualificationEngine.Evaluate(input);
+        var approved = LeadQualificationEngine.Evaluate(input with
+        {
+            HumanReviewedQualification = true,
+            HumanConfirmedCommercialChannel = true
+        });
+
+        Assert.Equal(75, pending.FinalScore);
+        Assert.Equal("human_review_before_preview", pending.Decision.Action);
+        Assert.False(pending.Decision.CanEnterPreviewQueue);
+        Assert.Equal("enter_preview_queue", approved.Decision.Action);
+        Assert.True(approved.Decision.CanEnterPreviewQueue);
+    }
+
+    [Fact]
+    public void MissingWebsite_DoesNotScoreTechnicalWebsiteDefects()
+    {
+        var result = LeadQualificationEngine.Evaluate(BaseInput() with
+        {
+            HasOwnWebsite = false,
+            WebsiteIsSlowOrHardToNavigate = true,
+            HasBrokenLinks = true
+        });
+
+        var technicalCriterion = result.DigitalNeed.Criteria.Single(
+            criterion => criterion.Criterion == "Lentidão, navegação difícil ou links quebrados");
+        Assert.Equal(0, technicalCriterion.Points);
+    }
+
+    private static LeadQualificationInput BaseInput() => new(
+        "test-lead",
+        "Empresa fictícia",
+        "Climatização e refrigeração",
+        IsActive: false,
+        YearsInOperation: 0,
+        HasVisibleCommercialStructure: false,
+        OffersHighValueOrRecurringServices: false,
+        HasPreviousBrandOrDigitalInvestment: false,
+        HasOrganizedCommercialChannels: false,
+        HasRecentPublicActivity: false,
+        HasOwnWebsite: true,
+        WebsiteWorksWellOnMobile: true,
+        WebsiteIsSlowOrHardToNavigate: false,
+        HasBrokenLinks: false,
+        HasVisibleContactOrQuote: true,
+        HasFragmentedOrInconsistentInformation: false,
+        HasUsefulContentWithAuthorizationPotential: false,
+        HasPublicCommercialContact: false,
+        ProblemHasDemonstrableEvidence: false,
+        DecisionLikelyConcentrated: false,
+        ScopeFitsControlledPackage: false,
+        HumanReviewedQualification: false,
+        HumanConfirmedCommercialChannel: false);
+}

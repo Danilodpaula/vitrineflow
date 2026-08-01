@@ -168,7 +168,9 @@ public static class LeadQualificationEngine
                         : "Site observado apresenta problema relevante no celular."),
             new(
                 "Lentidão, navegação difícil ou links quebrados",
-                (input.WebsiteIsSlowOrHardToNavigate ? 4 : 0) + (input.HasBrokenLinks ? 4 : 0),
+                input.HasOwnWebsite
+                    ? (input.WebsiteIsSlowOrHardToNavigate ? 4 : 0) + (input.HasBrokenLinks ? 4 : 0)
+                    : 0,
                 8,
                 Automatic,
                 BuildTechnicalNeedJustification(input)),
