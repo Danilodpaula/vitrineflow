@@ -22,7 +22,22 @@ O n8n não será a fonte principal das regras de negócio. Pontuação, privacid
 - Dados reais de prospects não serão usados em exemplos versionados.
 - Toda ação externa exigirá status de aprovação válido no backend.
 
-## Estrutura futura
+## Workflow local disponível
+
+`workflows/fictitious-lead-qualification.json` cria uma empresa exclusivamente
+fictícia, solicita sua qualificação persistida e consulta a fila de preview. O
+arquivo não contém credenciais, vem inativo e mantém as confirmações humanas
+como `false`, portanto nunca libera automaticamente um preview.
+
+Importe no ambiente local com:
+
+```powershell
+docker compose exec n8n n8n import:workflow --input=/files/workflows/fictitious-lead-qualification.json
+```
+
+Revise o workflow na interface do n8n antes de ativar o agendamento diário.
+
+## Estrutura
 
 ```text
 automation/
@@ -31,4 +46,4 @@ automation/
 └── README.md
 ```
 
-Os primeiros workflows serão exportados para `workflows/` somente depois de revisados para remover credenciais e dados reais.
+Todo workflow exportado deve continuar sem credenciais e sem dados reais.

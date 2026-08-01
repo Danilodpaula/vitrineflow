@@ -1,0 +1,95 @@
+{
+  "name": "VitrineFlow - Qualificação fictícia diária",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Executar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-640, 80]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "daily-trigger",
+      "name": "Diariamente às 09h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-640, -80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8080/test-businesses",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"displayName\": \"Empresa fictícia n8n {{ $execution.id }}\",\n  \"segment\": \"Climatização e refrigeração\",\n  \"city\": \"Manaus\",\n  \"state\": \"AM\",\n  \"sourceName\": \"Workflow local fictício\",\n  \"obtainedAt\": \"{{ $now.toISODate() }}\",\n  \"isFictitious\": true\n}",
+        "options": {}
+      },
+      "id": "create-business",
+      "name": "Criar empresa fictícia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-360, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://backend:8080/businesses/{{ $json.id }}/qualification",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"leadId\": \"{{ $json.id }}\",\n  \"businessName\": \"{{ $json.displayName }}\",\n  \"segment\": \"{{ $json.segment }}\",\n  \"isActive\": true,\n  \"yearsInOperation\": 4,\n  \"hasVisibleCommercialStructure\": true,\n  \"offersHighValueOrRecurringServices\": true,\n  \"hasPreviousBrandOrDigitalInvestment\": false,\n  \"hasOrganizedCommercialChannels\": true,\n  \"hasRecentPublicActivity\": true,\n  \"hasOwnWebsite\": true,\n  \"websiteWorksWellOnMobile\": false,\n  \"websiteIsSlowOrHardToNavigate\": true,\n  \"hasBrokenLinks\": true,\n  \"hasVisibleContactOrQuote\": false,\n  \"hasFragmentedOrInconsistentInformation\": true,\n  \"hasUsefulContentWithAuthorizationPotential\": true,\n  \"hasPublicCommercialContact\": true,\n  \"problemHasDemonstrableEvidence\": true,\n  \"decisionLikelyConcentrated\": true,\n  \"scopeFitsControlledPackage\": true,\n  \"humanReviewedQualification\": false,\n  \"humanConfirmedCommercialChannel\": false\n}",
+        "options": {}
+      },
+      "id": "qualify-business",
+      "name": "Qualificar e persistir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-80, 0]
+    },
+    {
+      "parameters": {
+        "url": "http://backend:8080/preview-queue",
+        "options": {}
+      },
+      "id": "read-preview-queue",
+      "name": "Consultar fila segura",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [200, 0]
+    }
+  ],
+  "connections": {
+    "Executar manualmente": {
+      "main": [[{"node": "Criar empresa fictícia", "type": "main", "index": 0}]]
+    },
+    "Diariamente às 09h": {
+      "main": [[{"node": "Criar empresa fictícia", "type": "main", "index": 0}]]
+    },
+    "Criar empresa fictícia": {
+      "main": [[{"node": "Qualificar e persistir", "type": "main", "index": 0}]]
+    },
+    "Qualificar e persistir": {
+      "main": [[{"node": "Consultar fila segura", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Manaus"
+  },
+  "active": false,
+  "versionId": "fcf0589a-240a-4d24-8773-8487c3341922",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

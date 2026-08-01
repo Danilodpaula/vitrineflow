@@ -83,18 +83,11 @@ app.MapGet("/test-businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync
     .WithTags("Test businesses")
     .WithSummary("Gets a fictitious local business by id.");
 
-app.MapGet("/leads/qualification", () => Results.Ok(LeadQualificationSamples.GetQualifiedLeads()))
+app.MapGet("/leads/qualification", QualificationRepository.ListLatestAsync)
     .WithTags("Lead qualification")
     .WithSummary("Lists leads scored by investment capacity, digital need and sales ease.");
 
-app.MapGet("/preview-queue", () =>
-    {
-        var leads = LeadQualificationSamples
-            .GetQualifiedLeads()
-            .Where(lead => lead.Decision.CanEnterPreviewQueue);
-
-        return Results.Ok(leads);
-    })
+app.MapGet("/preview-queue", QualificationRepository.ListPreviewQueueAsync)
     .WithTags("Lead qualification")
     .WithSummary("Lists only leads qualified and manually reviewed for preview generation.");
 
@@ -102,6 +95,10 @@ app.MapPost("/leads/qualification/evaluate", (LeadQualificationInput input) =>
     Results.Ok(LeadQualificationEngine.Evaluate(input)))
     .WithTags("Lead qualification")
     .WithSummary("Evaluates a lead using observable business signals and manual confirmations.");
+
+app.MapPost("/businesses/{businessId:guid}/qualification", QualificationRepository.EvaluateAndStoreAsync)
+    .WithTags("Lead qualification")
+    .WithSummary("Evaluates a fictitious business and persists the score, evidence and audit record.");
 
 app.MapGet("/health/database", async (IConfiguration configuration, CancellationToken cancellationToken) =>
 {

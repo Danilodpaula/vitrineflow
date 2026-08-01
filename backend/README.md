@@ -45,5 +45,10 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `POST /test-businesses`: cadastra uma empresa fictícia local, exigindo `sourceName` e `obtainedAt`.
 - `GET /test-businesses`: lista empresas fictícias locais.
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
+- `POST /businesses/{id}/qualification`: avalia uma empresa fictícia e persiste
+  pontuação, evidências, decisão e auditoria.
+- `GET /leads/qualification`: lista a avaliação persistida mais recente de cada empresa.
+- `GET /preview-queue`: lista somente avaliações liberadas após as duas confirmações humanas.
+- `POST /leads/qualification/evaluate`: simula uma avaliação sem persistir dados.
 
 O endpoint de cadastro aceita somente registros fictícios e não recebe telefone, e-mail pessoal, CPF, quadro societário ou qualquer dado real de contato.

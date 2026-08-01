@@ -43,6 +43,8 @@ vitrineflow/
 | Banco de dados | http://localhost:8080/health/database | Teste da conexão com PostgreSQL |
 | Migrações | http://localhost:8080/database/migrations | Migrações aplicadas |
 | Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
+| Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
+| Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
 | n8n | http://localhost:5678 | Automações |
 | n8n health check | http://localhost:5678/healthz | Estado do n8n |
 | PostgreSQL | localhost:5432 | Banco local |
