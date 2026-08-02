@@ -40,6 +40,15 @@ O HTML inclui `noindex`, `nofollow`, aviso de demonstração não oficial,
 formulário desativado, data de expiração e estados para token inválido ou
 revogado.
 
+### Adaptação futura da identidade visual
+
+A camada visual usa tokens `--brand-primary`, `--brand-secondary`,
+`--brand-accent`, `--brand-soft`, `--surface-*`, `--border-color` e
+`--text-muted`. Esses tokens formam o ponto de entrada para uma identidade já
+existente do cliente, depois que cores, tipografia, logotipo e imagens forem
+confirmados. O template não deve substituir essa identidade por uma estética
+genérica do VitrineFlow.
+
 ## Estrutura
 
 ```text
