@@ -47,8 +47,12 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
 - `POST /businesses/{id}/qualification`: avalia uma empresa fictícia e persiste
   pontuação, evidências, decisão e auditoria.
+- `POST /businesses/{id}/qualification/review`: aprova, recusa ou adia a
+  qualificação mais recente, exigindo motivo e registrando auditoria.
 - `GET /leads/qualification`: lista a avaliação persistida mais recente de cada empresa.
-- `GET /preview-queue`: lista somente avaliações liberadas após as duas confirmações humanas.
+- `GET /preview-queue`: lista somente avaliações com decisão humana `approved` persistida.
+- A fila de preview considera somente uma decisão `approved` persistida; flags
+  de confirmação recebidas durante a avaliação não substituem a revisão humana.
 - `POST /leads/qualification/evaluate`: simula uma avaliação sem persistir dados.
 
 O endpoint de cadastro aceita somente registros fictícios e não recebe telefone, e-mail pessoal, CPF, quadro societário ou qualquer dado real de contato.

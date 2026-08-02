@@ -100,6 +100,10 @@ app.MapPost("/businesses/{businessId:guid}/qualification", QualificationReposito
     .WithTags("Lead qualification")
     .WithSummary("Evaluates a fictitious business and persists the score, evidence and audit record.");
 
+app.MapPost("/businesses/{businessId:guid}/qualification/review", QualificationRepository.ReviewAsync)
+    .WithTags("Lead qualification")
+    .WithSummary("Approves, rejects or defers the latest persisted qualification with an audit record.");
+
 app.MapGet("/health/database", async (IConfiguration configuration, CancellationToken cancellationToken) =>
 {
     var connectionString = configuration.GetConnectionString("DefaultConnection");

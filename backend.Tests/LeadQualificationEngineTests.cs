@@ -124,6 +124,37 @@ public sealed class LeadQualificationEngineTests
         Assert.Equal(0, technicalCriterion.Points);
     }
 
+    [Theory]
+    [InlineData("approved", "enter_preview_queue", true, false)]
+    [InlineData("rejected", "archive", false, false)]
+    [InlineData("deferred", "manual_review_before_investment", false, true)]
+    public void PersistedReviewControlsPreviewQueue(
+        string reviewDecision,
+        string expectedAction,
+        bool expectedInQueue,
+        bool expectedHumanReview)
+    {
+        var eligibleResult = LeadQualificationSamples.GetQualifiedLeads()[0];
+        var review = new QualificationReview(
+            reviewDecision,
+            "Decisão registrada no teste.",
+            "danilo",
+            DateTime.UtcNow);
+
+        var reviewed = QualificationRepository.ApplyReview(eligibleResult, review);
+
+        Assert.Equal(expectedAction, reviewed.Decision.Action);
+        Assert.Equal(expectedInQueue, reviewed.Decision.CanEnterPreviewQueue);
+        Assert.Equal(expectedHumanReview, reviewed.Decision.RequiresHumanReview);
+        Assert.Equal(review, reviewed.Review);
+        if (reviewDecision == "approved")
+        {
+            Assert.All(
+                reviewed.ManualConfirmations,
+                evidence => Assert.Contains("danilo", evidence.Details));
+        }
+    }
+
     private static LeadQualificationInput BaseInput() => new(
         "test-lead",
         "Empresa fictícia",

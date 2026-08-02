@@ -8,7 +8,7 @@
 
 **Nome:** Earth
 
-**Versão:** 1.0
+**Versão:** 1.1
 
 **Direção:** natural, calma, humana, confiável e editorial.
 
@@ -113,6 +113,9 @@ Movimento usa 120 ms rápido, 200 ms base e
 - Cards: padding 24 px, raio 16 px, borda Earth 200 e até três elevações.
 - Cards de destaque podem usar raio 24 px e sombra grande.
 - Ícones interativos: 44 × 44 px.
+- Painéis de decisão: superfície sutil, campo de motivo obrigatório e uma única
+  ação primária. Aprovar usa Accent, adiar usa Surface e recusar usa Danger Soft;
+  toda ação mantém 44 px mínimos e apresenta retorno em região `aria-live`.
 
 ## Acessibilidade
 
