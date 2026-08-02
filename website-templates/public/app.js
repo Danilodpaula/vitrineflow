@@ -44,6 +44,7 @@ async function loadPreview() {
       const number = document.createElement('span');
       const heading = document.createElement('h3');
       const description = document.createElement('p');
+      article.dataset.reveal = '';
       number.textContent = String(index + 1).padStart(2, '0');
       heading.textContent = service;
       description.textContent = 'Área reservada para informações confirmadas pela empresa.';

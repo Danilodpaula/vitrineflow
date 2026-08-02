@@ -1,0 +1,86 @@
+:root {
+  --motion-duration-instant: 120ms;
+  --motion-duration-fast: 160ms;
+  --motion-duration-normal: 220ms;
+  --motion-duration-deliberate: 300ms;
+  --motion-duration-exit: 140ms;
+  --motion-ease-enter: cubic-bezier(.22, 1, .36, 1);
+  --motion-ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --motion-ease-state: cubic-bezier(.2, 0, 0, 1);
+  --motion-ease-interactive: cubic-bezier(.2, 0, 0, 1);
+  --motion-distance-block: 8px;
+  --motion-distance-inline: 12px;
+  --motion-distance-state: 6px;
+  --motion-distance-detail: 4px;
+  --motion-scale-in: .985;
+  --motion-scale-tap: .98;
+  --motion-stagger-step: 45ms;
+}
+
+html.motion-ready [data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, var(--motion-distance-block), 0);
+}
+
+html.motion-ready [data-reveal="scale"] {
+  transform: scale(var(--motion-scale-in));
+}
+
+html.motion-ready [data-reveal].is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-enter),
+    transform var(--motion-duration-deliberate) var(--motion-ease-enter);
+}
+
+html.motion-ready [data-motion-group] > [data-reveal]:nth-child(2) {
+  transition-delay: var(--motion-stagger-step);
+}
+
+html.motion-ready [data-motion-group] > [data-reveal]:nth-child(3) {
+  transition-delay: calc(var(--motion-stagger-step) * 2);
+}
+
+html.motion-ready [data-motion-group] > [data-reveal]:nth-child(4) {
+  transition-delay: calc(var(--motion-stagger-step) * 3);
+}
+
+[data-motion-interactive] {
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-interactive),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-interactive),
+    background-color var(--motion-duration-fast) var(--motion-ease-state),
+    border-color var(--motion-duration-fast) var(--motion-ease-state);
+}
+
+[data-motion-interactive]:active {
+  transform: scale(var(--motion-scale-tap));
+}
+
+@media (hover: hover) {
+  [data-motion-interactive]:hover {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+@keyframes motion-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-delay: 0ms !important;
+    transition-duration: .01ms !important;
+  }
+
+  html.motion-ready [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+}
