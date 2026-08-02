@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Demonstração privada · VitrineFlow</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="demo-notice" role="status">
+      <strong>Demonstração privada</strong>
+      <span id="notice">Carregando informações provisórias…</span>
+    </div>
+
+    <main id="preview" hidden>
+      <header class="site-header shell">
+        <a class="demo-brand" href="#inicio" aria-label="Ir ao início">
+          <span class="brand-symbol" aria-hidden="true">◇</span>
+          <span id="brand-name">Empresa demonstrativa</span>
+        </a>
+        <span class="location" id="location">Localização a confirmar</span>
+      </header>
+
+      <section class="hero" id="inicio">
+        <div class="shell hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow" id="segment">Climatização</p>
+            <h1 id="hero-title">Uma presença digital mais clara</h1>
+            <p class="hero-intro" id="hero-introduction"></p>
+            <a class="primary-action" href="#contato">Ver contato demonstrativo</a>
+          </div>
+          <div class="climate-visual" aria-hidden="true">
+            <span class="air air-one"></span>
+            <span class="air air-two"></span>
+            <span class="sun"></span>
+            <div class="unit"><span></span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="services shell" aria-labelledby="services-title">
+        <div class="section-heading">
+          <p class="eyebrow">Estrutura sugerida</p>
+          <h2 id="services-title">Serviços organizados para uma decisão simples.</h2>
+        </div>
+        <div class="service-grid" id="services"></div>
+      </section>
+
+      <section class="trust-band">
+        <div class="shell trust-grid">
+          <div>
+            <p class="eyebrow">Conteúdo responsável</p>
+            <h2>Nenhuma informação publicada sem confirmação.</h2>
+          </div>
+          <p>
+            Esta composição mostra hierarquia, navegação e espaço para evidências.
+            Serviços, horários, garantias, fotos e canais comerciais continuam provisórios.
+          </p>
+        </div>
+      </section>
+
+      <section class="contact shell" id="contato" aria-labelledby="contact-title">
+        <div>
+          <p class="eyebrow">Contato demonstrativo</p>
+          <h2 id="contact-title">Pronto para receber pedidos com mais clareza.</h2>
+          <p>O formulário permanece desativado até a empresa autorizar conteúdo e publicação.</p>
+        </div>
+        <form aria-label="Formulário demonstrativo desativado">
+          <label>Nome<input type="text" placeholder="Seu nome" disabled /></label>
+          <label>Mensagem<textarea placeholder="Como podemos ajudar?" disabled></textarea></label>
+          <button type="button" disabled>Envio disponível após aprovação</button>
+        </form>
+      </section>
+
+      <footer class="site-footer shell">
+        <span id="footer-name">Empresa demonstrativa</span>
+        <span>Preview privado · expira em <time id="expiration"></time></span>
+      </footer>
+    </main>
+
+    <section class="loading-state" id="loading" aria-live="polite">
+      <span class="loader" aria-hidden="true"></span>
+      <h1>Preparando demonstração</h1>
+      <p>Validando o acesso privado.</p>
+    </section>
+
+    <section class="error-state" id="error" hidden role="alert">
+      <span aria-hidden="true">×</span>
+      <h1>Preview indisponível</h1>
+      <p>O link expirou, foi revogado ou não existe.</p>
+    </section>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
