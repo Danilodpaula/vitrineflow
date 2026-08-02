@@ -76,9 +76,29 @@ h1 { max-width: 15ch; margin: 0; font-size: clamp(42px, 5.2vw, 64px); font-weigh
 .service-grid p { margin: 1px 0 0; font-size: 15px; }
 .service-grid p, .trust-grid > p, .contact p { color: var(--muted); }
 
+.business-details { padding-bottom: 104px; }
+.section-intro { max-width: 52ch; margin: 18px 0 0; color: var(--muted); line-height: 1.65; }
+.detail-grid { display: grid; grid-template-columns: repeat(2, 1fr); margin: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.detail-grid > div { min-height: 144px; padding: 28px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: rgb(255 255 255 / .42); }
+.detail-grid dt { color: var(--navy); font-size: 16px; font-weight: 720; }
+.detail-grid dd { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
+
 .trust-band { padding-block: 80px; background: var(--ice); border-block: 1px solid var(--line); }
 .trust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(56px, 8vw, 112px); align-items: start; }
 .trust-grid > p { max-width: 52ch; margin: 0; padding-left: 28px; border-left: 2px solid var(--blue); font-size: 17px; line-height: 1.7; }
+.process { padding-block: 104px; }
+.process-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 0; padding: 0; border-block: 1px solid var(--line); list-style: none; }
+.process-list li { min-height: 240px; padding: 30px; border-right: 1px solid var(--line); }
+.process-list li:last-child { border-right: 0; }
+.process-list span { color: var(--orange); font-size: 13px; font-weight: 800; letter-spacing: .08em; }
+.process-list h3 { margin: 52px 0 12px; font-size: 20px; }
+.process-list p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.faq { padding-bottom: 104px; }
+.faq-list { border-top: 1px solid var(--line); }
+.faq-list details { border-bottom: 1px solid var(--line); }
+.faq-list summary { min-height: 72px; padding: 23px 48px 20px 0; color: var(--navy); font-size: 17px; font-weight: 700; cursor: pointer; }
+.faq-list summary::marker { color: var(--orange); }
+.faq-list details p { max-width: 68ch; margin: -4px 0 24px; color: var(--muted); line-height: 1.65; }
 .contact { display: grid; grid-template-columns: .88fr 1.12fr; gap: clamp(56px, 8vw, 112px); padding-block: 104px; }
 .contact > div > p:last-child { max-width: 46ch; line-height: 1.65; }
 form { display: grid; gap: 18px; padding: 30px; border: 1px solid var(--line); border-radius: 8px; background: white; box-shadow: 0 12px 34px rgb(16 37 58 / .07); }
@@ -108,9 +128,17 @@ button { min-height: 48px; border: 1px solid #cadadd; border-radius: 4px; backgr
   .hero-intro { margin-block: 22px 28px; font-size: 17px; }
   .climate-visual { min-height: 260px; }
   .services, .contact { padding-block: 72px; }
+  .business-details, .faq { padding-bottom: 72px; }
   .section-heading { margin-bottom: 36px; }
   .service-grid article { grid-template-columns: 44px 1fr; gap: 16px; padding-block: 24px; }
   .service-grid article > p { grid-column: 2; }
+  .detail-grid, .process-list { grid-template-columns: 1fr; }
+  .detail-grid > div { min-height: 120px; padding: 24px; }
+  .process { padding-block: 72px; }
+  .process-list li { min-height: 0; padding: 26px 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .process-list li:last-child { border-bottom: 0; }
+  .process-list h3 { margin: 22px 0 8px; }
+  .faq-list summary { min-height: 64px; padding-block: 20px; }
   .trust-grid > p { padding-left: 20px; }
   .site-footer { flex-direction: column; align-items: flex-start; justify-content: center; }
 }
