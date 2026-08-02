@@ -30,6 +30,15 @@
       "parameters": {
         "method": "POST",
         "url": "http://backend:8080/test-businesses",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-VitrineFlow-Automation-Key",
+              "value": "={{ $env.VITRINEFLOW_AUTOMATION_API_KEY }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"displayName\": \"Empresa fictícia n8n diária\",\n  \"segment\": \"Climatização e refrigeração\",\n  \"city\": \"Manaus\",\n  \"state\": \"AM\",\n  \"sourceName\": \"Workflow local fictício\",\n  \"obtainedAt\": \"{{ $now.toISODate() }}\",\n  \"isFictitious\": true\n}",
@@ -45,6 +54,15 @@
       "parameters": {
         "method": "POST",
         "url": "=http://backend:8080/businesses/{{ $json.id }}/qualification",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-VitrineFlow-Automation-Key",
+              "value": "={{ $env.VITRINEFLOW_AUTOMATION_API_KEY }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"leadId\": \"{{ $json.id }}\",\n  \"businessName\": \"{{ $json.displayName }}\",\n  \"segment\": \"{{ $json.segment }}\",\n  \"isActive\": true,\n  \"yearsInOperation\": 4,\n  \"hasVisibleCommercialStructure\": true,\n  \"offersHighValueOrRecurringServices\": true,\n  \"hasPreviousBrandOrDigitalInvestment\": false,\n  \"hasOrganizedCommercialChannels\": true,\n  \"hasRecentPublicActivity\": true,\n  \"hasOwnWebsite\": true,\n  \"websiteWorksWellOnMobile\": false,\n  \"websiteIsSlowOrHardToNavigate\": true,\n  \"hasBrokenLinks\": true,\n  \"hasVisibleContactOrQuote\": false,\n  \"hasFragmentedOrInconsistentInformation\": true,\n  \"hasUsefulContentWithAuthorizationPotential\": true,\n  \"hasPublicCommercialContact\": true,\n  \"problemHasDemonstrableEvidence\": true,\n  \"decisionLikelyConcentrated\": true,\n  \"scopeFitsControlledPackage\": true,\n  \"humanReviewedQualification\": false,\n  \"humanConfirmedCommercialChannel\": false\n}",

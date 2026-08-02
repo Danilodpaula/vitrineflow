@@ -71,7 +71,14 @@ app.MapGet("/database/migrations", async (IConfiguration configuration, Cancella
     .WithTags("Database")
     .WithSummary("Lists applied database migrations.");
 
-app.MapPost("/test-businesses", BusinessRepository.CreateTestBusinessAsync)
+app.MapPost("/test-businesses", async (
+        HttpRequest httpRequest,
+        IConfiguration configuration,
+        CreateTestBusinessRequest request,
+        CancellationToken cancellationToken) =>
+    AutomationAuthorization.IsAuthorized(httpRequest, configuration)
+        ? await BusinessRepository.CreateTestBusinessAsync(configuration, request, cancellationToken)
+        : Results.Unauthorized())
     .WithTags("Test businesses")
     .WithSummary("Creates a fictitious local business with a mandatory source and obtained date.");
 
@@ -96,7 +103,15 @@ app.MapPost("/leads/qualification/evaluate", (LeadQualificationInput input) =>
     .WithTags("Lead qualification")
     .WithSummary("Evaluates a lead using observable business signals and manual confirmations.");
 
-app.MapPost("/businesses/{businessId:guid}/qualification", QualificationRepository.EvaluateAndStoreAsync)
+app.MapPost("/businesses/{businessId:guid}/qualification", async (
+        HttpRequest httpRequest,
+        IConfiguration configuration,
+        Guid businessId,
+        LeadQualificationInput input,
+        CancellationToken cancellationToken) =>
+    AutomationAuthorization.IsAuthorized(httpRequest, configuration)
+        ? await QualificationRepository.EvaluateAndStoreAsync(configuration, businessId, input, cancellationToken)
+        : Results.Unauthorized())
     .WithTags("Lead qualification")
     .WithSummary("Evaluates a fictitious business and persists the score, evidence and audit record.");
 

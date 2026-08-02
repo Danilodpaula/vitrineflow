@@ -41,6 +41,7 @@ services:
       N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
       N8N_RUNNERS_ENABLED: ${N8N_RUNNERS_ENABLED:-true}
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: ${N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS:-true}
+      VITRINEFLOW_AUTOMATION_API_KEY: ${VITRINEFLOW_AUTOMATION_API_KEY}
     ports:
       - "${N8N_PORT:-5678}:5678"
     volumes:
@@ -70,6 +71,7 @@ services:
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       Preview__PublicBaseUrl: ${PREVIEW_BASE_URL:-http://localhost:4173}
       Preview__ExpirationDays: ${PREVIEW_EXPIRATION_DAYS:-30}
+      Automation__ApiKey: ${VITRINEFLOW_AUTOMATION_API_KEY}
       TZ: ${APP_TIMEZONE:-America/Manaus}
     ports:
       - "${API_PORT:-8080}:8080"
