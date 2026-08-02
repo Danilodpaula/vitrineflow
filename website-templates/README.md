@@ -40,6 +40,12 @@ O HTML inclui `noindex`, `nofollow`, aviso de demonstração não oficial,
 formulário desativado, data de expiração e estados para token inválido ou
 revogado.
 
+Todos os templates carregam o sistema compartilhado descrito em
+[`MOTION_SYSTEM.md`](./MOTION_SYSTEM.md). O runtime estático fica em `shared/`
+e centraliza tokens, movimento reduzido, revelações únicas, mudanças de estado
+e feedback de controles. Templates React futuros devem seguir o adaptador
+`motion/react` documentado, sem forçar React nos templates estáticos.
+
 ### Adaptação futura da identidade visual
 
 A camada visual usa tokens `--brand-primary`, `--brand-secondary`,
@@ -53,10 +59,14 @@ genérica do VitrineFlow.
 
 ```text
 website-templates/
+├── shared/
+│   ├── motion.css
+│   └── motion.js
 ├── public/
 │   ├── index.html
 │   ├── styles.css
 │   └── app.js
 ├── Dockerfile
+├── MOTION_SYSTEM.md
 └── nginx.conf
 ```

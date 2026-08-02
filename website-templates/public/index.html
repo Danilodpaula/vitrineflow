@@ -6,6 +6,7 @@
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="referrer" content="no-referrer" />
     <title>Demonstração privada · VitrineFlow</title>
+    <link rel="stylesheet" href="/shared/motion.css" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -14,7 +15,7 @@
       <span id="notice">Carregando informações provisórias…</span>
     </div>
 
-    <main id="preview" hidden>
+    <main id="preview" hidden data-motion-state>
       <header class="site-header shell">
         <a class="demo-brand" href="#inicio" aria-label="Ir ao início">
           <span class="brand-symbol" aria-hidden="true">◇</span>
@@ -25,13 +26,13 @@
 
       <section class="hero" id="inicio">
         <div class="shell hero-grid">
-          <div class="hero-copy">
+          <div class="hero-copy" data-reveal>
             <p class="eyebrow" id="segment">Climatização</p>
             <h1 id="hero-title">Uma presença digital mais clara</h1>
             <p class="hero-intro" id="hero-introduction"></p>
-            <a class="primary-action" href="#contato">Ver contato demonstrativo</a>
+            <a class="primary-action" href="#contato" data-motion-interactive>Ver contato demonstrativo</a>
           </div>
-          <div class="climate-visual" aria-hidden="true">
+          <div class="climate-visual" aria-hidden="true" data-reveal="scale">
             <span class="air air-one"></span>
             <span class="air air-two"></span>
             <span class="sun"></span>
@@ -41,35 +42,35 @@
       </section>
 
       <section class="services shell" aria-labelledby="services-title">
-        <div class="section-heading">
+        <div class="section-heading" data-reveal>
           <p class="eyebrow">Estrutura sugerida</p>
           <h2 id="services-title">Serviços organizados para uma decisão simples.</h2>
         </div>
-        <div class="service-grid" id="services"></div>
+        <div class="service-grid" id="services" data-motion-group></div>
       </section>
 
       <section class="business-details shell" aria-labelledby="details-title">
-        <div class="section-heading">
+        <div class="section-heading" data-reveal>
           <p class="eyebrow">Exemplos de conteúdo</p>
           <div>
             <h2 id="details-title">Informações úteis em um só lugar.</h2>
             <p class="section-intro">Campos demonstrativos para antecipar dúvidas antes do primeiro contato.</p>
           </div>
         </div>
-        <dl class="detail-grid">
-          <div>
+        <dl class="detail-grid" data-motion-group>
+          <div data-reveal>
             <dt>Horário de atendimento</dt>
             <dd>A confirmar com a empresa.</dd>
           </div>
-          <div>
+          <div data-reveal>
             <dt>Área de cobertura</dt>
             <dd>Cidades e bairros atendidos a confirmar.</dd>
           </div>
-          <div>
+          <div data-reveal>
             <dt>Formas de pagamento</dt>
             <dd>Condições e opções a confirmar.</dd>
           </div>
-          <div>
+          <div data-reveal>
             <dt>Garantias e políticas</dt>
             <dd>Prazos e condições a confirmar.</dd>
           </div>
@@ -78,11 +79,11 @@
 
       <section class="trust-band">
         <div class="shell trust-grid">
-          <div>
+          <div data-reveal>
             <p class="eyebrow">Conteúdo responsável</p>
             <h2>Nenhuma informação publicada sem confirmação.</h2>
           </div>
-          <p>
+          <p data-reveal>
             Esta composição mostra hierarquia, navegação e espaço para evidências.
             Serviços, horários, garantias, fotos e canais comerciais continuam provisórios.
           </p>
@@ -90,22 +91,22 @@
       </section>
 
       <section class="process shell" aria-labelledby="process-title">
-        <div class="section-heading">
+        <div class="section-heading" data-reveal>
           <p class="eyebrow">Fluxo demonstrativo</p>
           <h2 id="process-title">Uma jornada de atendimento fácil de entender.</h2>
         </div>
-        <ol class="process-list">
-          <li>
+        <ol class="process-list" data-motion-group>
+          <li data-reveal>
             <span>01</span>
             <h3>Pedido recebido</h3>
             <p>Exemplo: o cliente informa o tipo de necessidade e a localização do atendimento.</p>
           </li>
-          <li>
+          <li data-reveal>
             <span>02</span>
             <h3>Triagem técnica</h3>
             <p>Exemplo: a equipe confirma os dados necessários para orientar o próximo passo.</p>
           </li>
-          <li>
+          <li data-reveal>
             <span>03</span>
             <h3>Agendamento</h3>
             <p>Exemplo: data, período e condições são combinados diretamente com a empresa.</p>
@@ -114,20 +115,20 @@
       </section>
 
       <section class="faq shell" aria-labelledby="faq-title">
-        <div class="section-heading">
+        <div class="section-heading" data-reveal>
           <p class="eyebrow">Perguntas frequentes</p>
           <h2 id="faq-title">Respostas que ajudam o cliente a decidir.</h2>
         </div>
-        <div class="faq-list">
-          <details>
+        <div class="faq-list" data-motion-group>
+          <details data-reveal>
             <summary>Quais serviços podem ser apresentados neste site?</summary>
             <p>Instalação, manutenção, limpeza, diagnóstico e outros serviços poderão ser organizados após confirmação da empresa.</p>
           </details>
-          <details>
+          <details data-reveal>
             <summary>Como o cliente poderá solicitar atendimento?</summary>
             <p>Os canais oficiais e o fluxo de orçamento serão publicados somente depois da autorização.</p>
           </details>
-          <details>
+          <details data-reveal>
             <summary>Quais informações ainda precisam ser validadas?</summary>
             <p>Serviços, horários, área de cobertura, garantias, formas de pagamento, imagens e contatos.</p>
           </details>
@@ -135,12 +136,12 @@
       </section>
 
       <section class="contact shell" id="contato" aria-labelledby="contact-title">
-        <div>
+        <div data-reveal>
           <p class="eyebrow">Contato demonstrativo</p>
           <h2 id="contact-title">Pronto para receber pedidos com mais clareza.</h2>
           <p>O formulário permanece desativado até a empresa autorizar conteúdo e publicação.</p>
         </div>
-        <form aria-label="Formulário demonstrativo desativado">
+        <form aria-label="Formulário demonstrativo desativado" data-reveal="scale">
           <label>Nome<input type="text" placeholder="Seu nome" disabled /></label>
           <label>Mensagem<textarea placeholder="Como podemos ajudar?" disabled></textarea></label>
           <button type="button" disabled>Envio disponível após aprovação</button>
@@ -153,18 +154,19 @@
       </footer>
     </main>
 
-    <section class="loading-state" id="loading" aria-live="polite">
+    <section class="loading-state" id="loading" aria-live="polite" data-motion-state>
       <span class="loader" aria-hidden="true"></span>
       <h1>Preparando demonstração</h1>
       <p>Validando o acesso privado.</p>
     </section>
 
-    <section class="error-state" id="error" hidden role="alert">
+    <section class="error-state" id="error" hidden role="alert" data-motion-state>
       <span aria-hidden="true">×</span>
       <h1>Preview indisponível</h1>
       <p>O link expirou, foi revogado ou não existe.</p>
     </section>
 
     <script src="/app.js" defer></script>
+    <script src="/shared/motion.js" defer></script>
   </body>
 </html>

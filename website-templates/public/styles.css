@@ -53,8 +53,8 @@ button, input, textarea { font: inherit; }
 h1, h2, h3, p { text-wrap: pretty; }
 h1 { max-width: 15ch; margin: 0; font-size: clamp(42px, 5.2vw, 64px); font-weight: 720; letter-spacing: -.045em; line-height: 1.02; }
 .hero-intro { max-width: 590px; margin: 28px 0 34px; color: var(--muted); font-size: 18px; line-height: 1.65; }
-.primary-action { display: inline-flex; min-height: 48px; align-items: center; padding: 12px 20px; border: 1px solid #d96f21; border-radius: 6px; background: var(--orange); color: #281408; font-size: 14px; font-weight: 760; text-decoration: none; transition: transform 160ms ease, box-shadow 160ms ease; }
-.primary-action:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgb(242 139 60 / .22); }
+.primary-action { display: inline-flex; min-height: 48px; align-items: center; padding: 12px 20px; border: 1px solid #d96f21; border-radius: 6px; background: var(--orange); color: #281408; font-size: 14px; font-weight: 760; text-decoration: none; }
+.primary-action:hover { box-shadow: 0 8px 20px rgb(242 139 60 / .22); }
 
 .climate-visual { position: relative; min-height: 340px; border: 1px solid #254056; border-radius: 8px; background: var(--navy); box-shadow: var(--shadow); }
 .climate-visual::after { content: ""; position: absolute; inset: 18px; border: 1px solid rgb(190 220 230 / .18); pointer-events: none; }
@@ -111,11 +111,10 @@ button { min-height: 48px; border: 1px solid #cadadd; border-radius: 4px; backgr
 
 .loading-state, .error-state { display: grid; min-height: calc(100vh - 44px); place-content: center; justify-items: center; padding: 32px; text-align: center; }
 .loading-state[hidden], .error-state[hidden], main[hidden] { display: none; }
-.loader { width: 54px; height: 54px; border: 6px solid var(--line); border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; }
+.loader { width: 54px; height: 54px; border: 6px solid var(--line); border-top-color: var(--blue); border-radius: 50%; animation: motion-spin .8s linear infinite; }
 .loading-state h1, .error-state h1 { margin: 22px 0 4px; font-size: 32px; }
 .loading-state p, .error-state p { margin: 0; color: var(--muted); }
 .error-state > span { display: grid; width: 58px; height: 58px; place-items: center; border-radius: 50%; background: #ffe7dc; color: #a33b16; font-size: 34px; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 720px) {
   .shell { width: min(100% - 32px, 1180px); }
@@ -141,8 +140,4 @@ button { min-height: 48px; border: 1px solid #cadadd; border-radius: 4px; backgr
   .faq-list summary { min-height: 64px; padding-block: 20px; }
   .trust-grid > p { padding-left: 20px; }
   .site-footer { flex-direction: column; align-items: flex-start; justify-content: center; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
