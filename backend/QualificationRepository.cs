@@ -34,7 +34,13 @@ public static class QualificationRepository
             HumanReviewedQualification = false,
             HumanConfirmedCommercialChannel = false
         };
-        var result = LeadQualificationEngine.Evaluate(canonicalInput);
+        var result = LeadQualificationEngine.Evaluate(canonicalInput) with
+        {
+            City = business.Value.City,
+            State = business.Value.State,
+            SourceName = business.Value.SourceName,
+            BusinessStatus = business.Value.Status
+        };
 
         await using (var command = new NpgsqlCommand(
             """
@@ -349,6 +355,10 @@ public static class QualificationRepository
             """
             SELECT
                 latest.result::text,
+                business.city,
+                business.state,
+                business.status,
+                source.source_name,
                 review.decision,
                 review.reason,
                 review.actor,
@@ -365,6 +375,14 @@ public static class QualificationRepository
                 WHERE result IS NOT NULL
                 ORDER BY business_id, scored_at DESC
             ) latest
+            INNER JOIN businesses business ON business.id = latest.business_id
+            LEFT JOIN LATERAL (
+                SELECT source_name
+                FROM data_sources
+                WHERE business_id = latest.business_id
+                ORDER BY obtained_at DESC, created_at DESC
+                LIMIT 1
+            ) source ON true
             LEFT JOIN LATERAL (
                 SELECT decision, reason, actor, reviewed_at
                 FROM qualification_reviews
@@ -391,29 +409,36 @@ public static class QualificationRepository
             if (result is not null)
             {
                 QualificationReview? review = null;
-                if (!reader.IsDBNull(1))
+                if (!reader.IsDBNull(5))
                 {
                     review = new QualificationReview(
-                        reader.GetString(1),
-                        reader.GetString(2),
-                        reader.GetString(3),
-                        reader.GetDateTime(4));
+                        reader.GetString(5),
+                        reader.GetString(6),
+                        reader.GetString(7),
+                        reader.GetDateTime(8));
                 }
 
                 PreviewSummary? preview = null;
-                if (!reader.IsDBNull(5))
+                if (!reader.IsDBNull(9))
                 {
                     preview = PreviewRepository.BuildSummary(
                         configuration,
-                        reader.GetGuid(5),
-                        reader.GetString(6),
-                        reader.GetString(7),
-                        reader.GetString(8),
-                        reader.GetDateTime(9),
-                        reader.GetDateTime(10));
+                        reader.GetGuid(9),
+                        reader.GetString(10),
+                        reader.GetString(11),
+                        reader.GetString(12),
+                        reader.GetDateTime(13),
+                        reader.GetDateTime(14));
                 }
 
-                results.Add(ApplyReview(result, review) with { Preview = preview });
+                results.Add(ApplyReview(result, review) with
+                {
+                    Preview = preview,
+                    City = reader.GetString(1),
+                    State = reader.GetString(2),
+                    BusinessStatus = reader.GetString(3),
+                    SourceName = reader.IsDBNull(4) ? null : reader.GetString(4)
+                });
             }
         }
 
@@ -425,7 +450,7 @@ public static class QualificationRepository
         && result.InvestmentCapacity.Score >= 22
         && result.DigitalNeed.Score >= 22;
 
-    private static async Task<(string DisplayName, string Segment)?> FindBusinessAsync(
+    private static async Task<(string DisplayName, string Segment, string City, string State, string? SourceName, string Status)?> FindBusinessAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid businessId,
@@ -433,10 +458,23 @@ public static class QualificationRepository
     {
         await using var command = new NpgsqlCommand(
             """
-            SELECT display_name, segment
-            FROM businesses
-            WHERE id = @businessId
-              AND is_fictitious = true;
+            SELECT
+                business.display_name,
+                business.segment,
+                business.city,
+                business.state,
+                source.source_name,
+                business.status
+            FROM businesses business
+            LEFT JOIN LATERAL (
+                SELECT source_name
+                FROM data_sources
+                WHERE business_id = business.id
+                ORDER BY obtained_at DESC, created_at DESC
+                LIMIT 1
+            ) source ON true
+            WHERE business.id = @businessId
+              AND business.is_fictitious = true;
             """,
             connection,
             transaction);
@@ -448,6 +486,12 @@ public static class QualificationRepository
             return null;
         }
 
-        return (reader.GetString(0), reader.GetString(1));
+        return (
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetString(3),
+            reader.IsDBNull(4) ? null : reader.GetString(4),
+            reader.GetString(5));
     }
 }

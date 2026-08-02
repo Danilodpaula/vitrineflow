@@ -573,6 +573,30 @@ a {
   font-size: var(--text-sm);
 }
 
+.lead-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: var(--space-4) 0 0;
+}
+
+.lead-meta div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.lead-meta dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.lead-meta dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
 .badge-group {
   display: flex;
   flex-wrap: wrap;

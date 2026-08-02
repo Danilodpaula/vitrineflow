@@ -378,10 +378,17 @@ public static class BusinessRepository
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            return Results.Conflict(new ApiError(
-                "duplicate_test_business",
-                "A fictitious business with the same name, segment, city and state already exists.",
-                new[] { "Change one identifying field or query the existing record instead of creating it again." }));
+            var existing = await FindBusinessByIdentityAsync(
+                configuration,
+                request,
+                cancellationToken);
+
+            return existing is null
+                ? Results.Conflict(new ApiError(
+                    "duplicate_test_business",
+                    "A fictitious business with the same identity already exists but could not be loaded.",
+                    new[] { "Query the existing records before retrying." }))
+                : Results.Ok(existing);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UndefinedTable)
         {
@@ -418,6 +425,39 @@ public static class BusinessRepository
                 detail: "Apply the initial migration before querying test businesses.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
+    }
+
+    private static async Task<BusinessResponse?> FindBusinessByIdentityAsync(
+        IConfiguration configuration,
+        CreateTestBusinessRequest request,
+        CancellationToken cancellationToken)
+    {
+        Guid? businessId = null;
+        await using (var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken))
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT id
+            FROM businesses
+            WHERE display_name = @displayName
+              AND segment = @segment
+              AND city = @city
+              AND state = @state
+              AND is_fictitious = true
+            LIMIT 1;
+            """,
+            connection))
+        {
+            command.Parameters.AddWithValue("displayName", request.DisplayName.Trim());
+            command.Parameters.AddWithValue("segment", request.Segment.Trim());
+            command.Parameters.AddWithValue("city", request.City.Trim());
+            command.Parameters.AddWithValue("state", request.State.Trim().ToUpperInvariant());
+            var result = await command.ExecuteScalarAsync(cancellationToken);
+            businessId = result is Guid id ? id : null;
+        }
+
+        return businessId is null
+            ? null
+            : await FindBusinessByIdAsync(configuration, businessId.Value, cancellationToken);
     }
 
     public static async Task<IResult> ListTestBusinessesAsync(

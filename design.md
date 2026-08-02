@@ -112,6 +112,8 @@ Movimento usa 120 ms rápido, 200 ms base e
 - Chips: mínimo 32 px, fundo Accent Soft, borda Leaf 200 e raio pill.
 - Cards: padding 24 px, raio 16 px, borda Earth 200 e até três elevações.
 - Cards de destaque podem usar raio 24 px e sombra grande.
+- Cards de oportunidade exibem cidade, fonte e status em uma faixa de metadados
+  compacta abaixo da data, com labels de 12 px e valores de 14 px.
 - Ícones interativos: 44 × 44 px.
 - Painéis de decisão: superfície sutil, campo de motivo obrigatório e uma única
   ação primária. Aprovar usa Accent, adiar usa Surface e recusar usa Danger Soft;
