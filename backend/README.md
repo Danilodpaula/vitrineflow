@@ -59,4 +59,10 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `GET /previews/{token}`: entrega o conteúdo provisório enquanto o token estiver
   ativo e dentro da validade.
 
+As rotas de automação `POST /test-businesses` e
+`POST /businesses/{id}/qualification` exigem o header
+`X-VitrineFlow-Automation-Key`, configurado por
+`VITRINEFLOW_AUTOMATION_API_KEY` no `.env`. A chave não deve ser gravada no
+workflow nem versionada.
+
 O endpoint de cadastro aceita somente registros fictícios e não recebe telefone, e-mail pessoal, CPF, quadro societário ou qualquer dado real de contato.
