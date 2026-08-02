@@ -224,6 +224,21 @@ public static class QualificationRepository
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        if (decision != "approved")
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                UPDATE previews
+                SET status = 'revoked'
+                WHERE business_id = @businessId
+                  AND status = 'active';
+                """,
+                connection,
+                transaction);
+            command.Parameters.AddWithValue("businessId", businessId);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using (var command = new NpgsqlCommand(
             """
             INSERT INTO audit_logs (id, entity_type, entity_id, action, actor, details)
@@ -337,7 +352,13 @@ public static class QualificationRepository
                 review.decision,
                 review.reason,
                 review.actor,
-                review.reviewed_at
+                review.reviewed_at,
+                preview.id,
+                preview.token,
+                preview.template_key,
+                preview.status,
+                preview.created_at,
+                preview.expires_at
             FROM (
                 SELECT DISTINCT ON (business_id) id, business_id, scored_at, result
                 FROM lead_scores
@@ -351,6 +372,13 @@ public static class QualificationRepository
                 ORDER BY reviewed_at DESC
                 LIMIT 1
             ) review ON true
+            LEFT JOIN LATERAL (
+                SELECT id, token, template_key, status, created_at, expires_at
+                FROM previews
+                WHERE business_id = latest.business_id
+                ORDER BY created_at DESC
+                LIMIT 1
+            ) preview ON true
             ORDER BY latest.scored_at DESC;
             """,
             connection);
@@ -372,7 +400,20 @@ public static class QualificationRepository
                         reader.GetDateTime(4));
                 }
 
-                results.Add(ApplyReview(result, review));
+                PreviewSummary? preview = null;
+                if (!reader.IsDBNull(5))
+                {
+                    preview = PreviewRepository.BuildSummary(
+                        configuration,
+                        reader.GetGuid(5),
+                        reader.GetString(6),
+                        reader.GetString(7),
+                        reader.GetString(8),
+                        reader.GetDateTime(9),
+                        reader.GetDateTime(10));
+                }
+
+                results.Add(ApplyReview(result, review) with { Preview = preview });
             }
         }
 

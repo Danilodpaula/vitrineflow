@@ -45,6 +45,7 @@ vitrineflow/
 | Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
+| Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
 | n8n | http://localhost:5678 | Automações |
 | n8n health check | http://localhost:5678/healthz | Estado do n8n |
 | PostgreSQL | localhost:5432 | Banco local |
@@ -56,6 +57,7 @@ Os containers se comunicam pela rede Docker `vitrineflow-network`:
 - `backend` acessa PostgreSQL em `postgres:5432`;
 - `n8n` acessa PostgreSQL em `postgres:5432`;
 - `admin-web` chama o backend por `/api`, proxyado pelo Nginx para `backend:8080`.
+- `preview-web` busca conteúdo provisório no backend e nunca expõe dados além do token privado.
 
 ## Pré-requisitos
 

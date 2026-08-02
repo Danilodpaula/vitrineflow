@@ -104,6 +104,14 @@ app.MapPost("/businesses/{businessId:guid}/qualification/review", QualificationR
     .WithTags("Lead qualification")
     .WithSummary("Approves, rejects or defers the latest persisted qualification with an audit record.");
 
+app.MapPost("/businesses/{businessId:guid}/previews", PreviewRepository.CreateAsync)
+    .WithTags("Private previews")
+    .WithSummary("Creates an expiring private preview for the latest approved qualification.");
+
+app.MapGet("/previews/{token}", PreviewRepository.GetByTokenAsync)
+    .WithTags("Private previews")
+    .WithSummary("Returns non-sensitive content for a valid private preview token.");
+
 app.MapGet("/health/database", async (IConfiguration configuration, CancellationToken cancellationToken) =>
 {
     var connectionString = configuration.GetConnectionString("DefaultConnection");

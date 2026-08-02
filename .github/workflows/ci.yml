@@ -44,3 +44,10 @@ jobs:
           cache-dependency-path: admin-web/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  preview-web:
+    name: Preview web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag vitrineflow-preview-web:test website-templates

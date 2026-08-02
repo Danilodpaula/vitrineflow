@@ -8,7 +8,7 @@
 
 **Nome:** Earth
 
-**Versão:** 1.1
+**Versão:** 1.2
 
 **Direção:** natural, calma, humana, confiável e editorial.
 
@@ -116,6 +116,9 @@ Movimento usa 120 ms rápido, 200 ms base e
 - Painéis de decisão: superfície sutil, campo de motivo obrigatório e uma única
   ação primária. Aprovar usa Accent, adiar usa Surface e recusar usa Danger Soft;
   toda ação mantém 44 px mínimos e apresenta retorno em região `aria-live`.
+- Controles de preview: aparecem como próxima etapa dentro do painel de decisão,
+  separados por borda canônica. Gerar ou abrir o preview é a única ação primária
+  dessa sub-região e o estado inclui validade em texto, nunca apenas em cor.
 
 ## Acessibilidade
 

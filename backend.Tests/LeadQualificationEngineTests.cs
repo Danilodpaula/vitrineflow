@@ -1,4 +1,5 @@
 using Xunit;
+using Microsoft.Extensions.Configuration;
 
 public sealed class LeadQualificationEngineTests
 {
@@ -153,6 +154,30 @@ public sealed class LeadQualificationEngineTests
                 reviewed.ManualConfirmations,
                 evidence => Assert.Contains("danilo", evidence.Details));
         }
+    }
+
+    [Fact]
+    public void PreviewSummaryUsesConfiguredBaseUrlAndMarksExpiredPreview()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Preview:PublicBaseUrl"] = "http://preview.example:4173/"
+            })
+            .Build();
+        var token = new string('a', 32);
+
+        var summary = PreviewRepository.BuildSummary(
+            configuration,
+            Guid.NewGuid(),
+            token,
+            "climatizacao-v1",
+            "active",
+            DateTime.UtcNow.AddDays(-2),
+            DateTime.UtcNow.AddDays(-1));
+
+        Assert.Equal("expired", summary.Status);
+        Assert.Equal($"http://preview.example:4173/preview/{token}", summary.Url);
     }
 
     private static LeadQualificationInput BaseInput() => new(

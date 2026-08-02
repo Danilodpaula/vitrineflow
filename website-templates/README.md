@@ -30,14 +30,24 @@ Antes da venda, toda demonstração deverá possuir:
 - conteúdo provisório claramente identificado;
 - testes de responsividade, links, desempenho e acessibilidade.
 
-## Estrutura futura
+## Template disponível
+
+`climatizacao-v1` é servido pelo container `preview-web` na porta 4173. O
+template consulta o conteúdo provisório pelo token da URL e possui identidade
+própria em azul, gelo e laranja — separada do Earth Design System do painel.
+
+O HTML inclui `noindex`, `nofollow`, aviso de demonstração não oficial,
+formulário desativado, data de expiração e estados para token inválido ou
+revogado.
+
+## Estrutura
 
 ```text
 website-templates/
-├── shared/
-├── climatizacao/
-├── eletrica/
-├── oficina/
-├── generator/
-└── tests/
+├── public/
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+├── Dockerfile
+└── nginx.conf
 ```

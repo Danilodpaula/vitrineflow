@@ -68,6 +68,8 @@ services:
       ASPNETCORE_ENVIRONMENT: ${APP_ENV:-Development}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Preview__PublicBaseUrl: ${PREVIEW_BASE_URL:-http://localhost:4173}
+      Preview__ExpirationDays: ${PREVIEW_EXPIRATION_DAYS:-30}
       TZ: ${APP_TIMEZONE:-America/Manaus}
     ports:
       - "${API_PORT:-8080}:8080"
@@ -96,6 +98,26 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    networks:
+      - vitrineflow-network
+
+  preview-web:
+    build:
+      context: ./website-templates
+      dockerfile: Dockerfile
+    container_name: vitrineflow-preview-web
+    restart: unless-stopped
+    ports:
+      - "${PREVIEW_PORT:-4173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     networks:
       - vitrineflow-network
 

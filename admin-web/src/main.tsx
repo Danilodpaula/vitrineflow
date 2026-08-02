@@ -41,6 +41,15 @@ type QualificationReview = {
   reviewedAt: string;
 };
 
+type PreviewSummary = {
+  id: string;
+  url: string;
+  templateKey: string;
+  status: 'active' | 'expired' | 'revoked';
+  createdAt: string;
+  expiresAt: string;
+};
+
 type LeadQualificationResult = {
   leadId: string;
   businessName: string;
@@ -55,6 +64,7 @@ type LeadQualificationResult = {
   manualConfirmations: QualificationEvidence[];
   ignoredSignals: QualificationEvidence[];
   review: QualificationReview | null;
+  preview: PreviewSummary | null;
 };
 
 type LoadState = 'loading' | 'connected' | 'unavailable';
@@ -372,6 +382,8 @@ function QualificationReviewPanel({
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState<QualificationReview['decision'] | null>(null);
   const [feedback, setFeedback] = useState('');
+  const [generatingPreview, setGeneratingPreview] = useState(false);
+  const [previewFeedback, setPreviewFeedback] = useState('');
   const canApprove = lead.finalScore >= 75
     && lead.investmentCapacity.score >= 22
     && lead.digitalNeed.score >= 22;
@@ -405,6 +417,25 @@ function QualificationReviewPanel({
       setFeedback(error instanceof Error ? error.message : 'Não foi possível registrar a decisão.');
     } finally {
       setSubmitting(null);
+    }
+  }
+
+  async function generatePreview() {
+    setGeneratingPreview(true);
+    setPreviewFeedback('');
+    try {
+      const response = await fetch(`${apiUrl}/businesses/${lead.leadId}/previews`, { method: 'POST' });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        throw new Error(problem?.message ?? problem?.title ?? 'Não foi possível gerar o preview.');
+      }
+
+      setPreviewFeedback('Preview privado gerado com sucesso.');
+      await onReviewed();
+    } catch (error) {
+      setPreviewFeedback(error instanceof Error ? error.message : 'Não foi possível gerar o preview.');
+    } finally {
+      setGeneratingPreview(false);
     }
   }
 
@@ -468,6 +499,35 @@ function QualificationReviewPanel({
       </div>
 
       <p className="review-feedback" aria-live="polite">{feedback}</p>
+
+      {lead.review?.decision === 'approved' && (
+        <section className="preview-control" aria-label="Preview privado">
+          <div>
+            <p className="eyebrow eyebrow--dark">Demonstração privada</p>
+            <h5>{lead.preview?.status === 'active' ? 'Preview disponível' : 'Gerar preview de climatização'}</h5>
+            <p>
+              {lead.preview?.status === 'active'
+                ? `Válido até ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(lead.preview.expiresAt))}.`
+                : 'Conteúdo provisório, não indexável e com formulário desativado.'}
+            </p>
+          </div>
+          {lead.preview?.status === 'active' ? (
+            <a className="button button--primary" href={lead.preview.url} target="_blank" rel="noreferrer">
+              Abrir preview
+            </a>
+          ) : (
+            <button
+              className="button button--primary"
+              type="button"
+              onClick={() => void generatePreview()}
+              disabled={generatingPreview}
+            >
+              {generatingPreview ? 'Gerando…' : 'Gerar preview'}
+            </button>
+          )}
+          <p className="review-feedback" aria-live="polite">{previewFeedback}</p>
+        </section>
+      )}
     </section>
   );
 }

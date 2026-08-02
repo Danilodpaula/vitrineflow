@@ -54,5 +54,9 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - A fila de preview considera somente uma decisão `approved` persistida; flags
   de confirmação recebidas durante a avaliação não substituem a revisão humana.
 - `POST /leads/qualification/evaluate`: simula uma avaliação sem persistir dados.
+- `POST /businesses/{id}/previews`: gera ou devolve o preview privado ativo da
+  empresa, somente após decisão humana `approved`.
+- `GET /previews/{token}`: entrega o conteúdo provisório enquanto o token estiver
+  ativo e dentro da validade.
 
 O endpoint de cadastro aceita somente registros fictícios e não recebe telefone, e-mail pessoal, CPF, quadro societário ou qualquer dado real de contato.

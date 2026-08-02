@@ -56,6 +56,14 @@ public sealed record QualificationReview(
     string Actor,
     DateTime ReviewedAt);
 
+public sealed record PreviewSummary(
+    Guid Id,
+    string Url,
+    string TemplateKey,
+    string Status,
+    DateTime CreatedAt,
+    DateTime ExpiresAt);
+
 public sealed record LeadQualificationResult(
     string LeadId,
     string BusinessName,
@@ -69,7 +77,8 @@ public sealed record LeadQualificationResult(
     IReadOnlyList<QualificationEvidence> AutomaticSignals,
     IReadOnlyList<QualificationEvidence> ManualConfirmations,
     IReadOnlyList<QualificationEvidence> IgnoredSignals,
-    QualificationReview? Review = null);
+    QualificationReview? Review = null,
+    PreviewSummary? Preview = null);
 
 public static class LeadQualificationEngine
 {
