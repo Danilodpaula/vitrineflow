@@ -50,6 +50,12 @@ public sealed record QualificationDecision(
     bool CanEnterPreviewQueue,
     IReadOnlyList<string> Reasons);
 
+public sealed record QualificationReview(
+    string Decision,
+    string Reason,
+    string Actor,
+    DateTime ReviewedAt);
+
 public sealed record LeadQualificationResult(
     string LeadId,
     string BusinessName,
@@ -62,7 +68,8 @@ public sealed record LeadQualificationResult(
     QualificationDecision Decision,
     IReadOnlyList<QualificationEvidence> AutomaticSignals,
     IReadOnlyList<QualificationEvidence> ManualConfirmations,
-    IReadOnlyList<QualificationEvidence> IgnoredSignals);
+    IReadOnlyList<QualificationEvidence> IgnoredSignals,
+    QualificationReview? Review = null);
 
 public static class LeadQualificationEngine
 {

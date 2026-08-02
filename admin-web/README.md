@@ -25,5 +25,7 @@ Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou
 - Evidências sempre visíveis ao lado das pontuações.
 - Ações críticas com confirmação.
 - Aprovar, recusar e adiar devem registrar usuário, data e motivo.
+- O painel executa essas três decisões pela API, exige motivo e atualiza a fila
+  de preview após o registro auditado.
 - Nenhum segredo será exposto ao navegador.
 - Links enviados pelo WhatsApp futuro terão expiração e exigirão autenticação.

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './earth-tokens.css';
 
@@ -34,6 +34,13 @@ type QualificationDecision = {
   reasons: string[];
 };
 
+type QualificationReview = {
+  decision: 'approved' | 'rejected' | 'deferred';
+  reason: string;
+  actor: string;
+  reviewedAt: string;
+};
+
 type LeadQualificationResult = {
   leadId: string;
   businessName: string;
@@ -47,6 +54,7 @@ type LeadQualificationResult = {
   automaticSignals: QualificationEvidence[];
   manualConfirmations: QualificationEvidence[];
   ignoredSignals: QualificationEvidence[];
+  review: QualificationReview | null;
 };
 
 type LoadState = 'loading' | 'connected' | 'unavailable';
@@ -73,6 +81,12 @@ const priorityLabels: Record<string, string> = {
   archive: 'Arquivo',
 };
 
+const reviewLabels: Record<QualificationReview['decision'], string> = {
+  approved: 'Aprovado',
+  rejected: 'Recusado',
+  deferred: 'Adiado',
+};
+
 const statusLabels: Record<LoadState, string> = {
   loading: 'Conectando à API',
   connected: 'API conectada',
@@ -84,24 +98,33 @@ function App() {
   const [previewQueue, setPreviewQueue] = useState<LeadQualificationResult[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
 
-  useEffect(() => {
-    Promise.all([fetch(`${apiUrl}/leads/qualification`), fetch(`${apiUrl}/preview-queue`)])
-      .then(async ([leadsResponse, queueResponse]) => {
-        if (!leadsResponse.ok || !queueResponse.ok) {
-          throw new Error('API indisponível');
-        }
+  const loadData = useCallback(async () => {
+    try {
+      const [leadsResponse, queueResponse] = await Promise.all([
+        fetch(`${apiUrl}/leads/qualification`),
+        fetch(`${apiUrl}/preview-queue`),
+      ]);
 
-        const [qualifiedLeads, queuedLeads] = await Promise.all([
-          leadsResponse.json(),
-          queueResponse.json(),
-        ]);
+      if (!leadsResponse.ok || !queueResponse.ok) {
+        throw new Error('API indisponível');
+      }
 
-        setLeads(qualifiedLeads);
-        setPreviewQueue(queuedLeads);
-        setLoadState('connected');
-      })
-      .catch(() => setLoadState('unavailable'));
+      const [qualifiedLeads, queuedLeads] = await Promise.all([
+        leadsResponse.json(),
+        queueResponse.json(),
+      ]);
+
+      setLeads(qualifiedLeads);
+      setPreviewQueue(queuedLeads);
+      setLoadState('connected');
+    } catch {
+      setLoadState('unavailable');
+    }
   }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const metrics = useMemo(
     () => ({
@@ -122,7 +145,7 @@ function App() {
           </span>
           <span>VitrineFlow</span>
         </a>
-        <span className="version-chip">Painel interno · Earth 1.0</span>
+        <span className="version-chip">Painel interno · Earth 1.1</span>
       </header>
 
       <section className="hero container" aria-labelledby="page-title">
@@ -211,7 +234,12 @@ function App() {
 
             <div className="lead-list">
               {leads.map((lead, index) => (
-                <LeadCard key={lead.leadId} lead={lead} initiallyOpen={index === 0} />
+                <LeadCard
+                  key={lead.leadId}
+                  lead={lead}
+                  initiallyOpen={index === 0}
+                  onReviewed={loadData}
+                />
               ))}
 
               {loadState === 'loading' && (
@@ -266,7 +294,15 @@ function Metric({ label, value, note }: { label: string; value: number; note: st
   );
 }
 
-function LeadCard({ lead, initiallyOpen }: { lead: LeadQualificationResult; initiallyOpen: boolean }) {
+function LeadCard({
+  lead,
+  initiallyOpen,
+  onReviewed,
+}: {
+  lead: LeadQualificationResult;
+  initiallyOpen: boolean;
+  onReviewed: () => Promise<void>;
+}) {
   return (
     <article className="lead-card">
       <header className="lead-header">
@@ -306,6 +342,8 @@ function LeadCard({ lead, initiallyOpen }: { lead: LeadQualificationResult; init
         ))}
       </div>
 
+      <QualificationReviewPanel lead={lead} onReviewed={onReviewed} />
+
       <details className="detail-disclosure" open={initiallyOpen}>
         <summary>Ver justificativas por critério</summary>
         <div className="dimension-grid">
@@ -321,6 +359,116 @@ function LeadCard({ lead, initiallyOpen }: { lead: LeadQualificationResult; init
         <EvidenceGroup title="Sinais ignorados" items={lead.ignoredSignals} emptyLabel="Nenhum sinal ignorado." />
       </div>
     </article>
+  );
+}
+
+function QualificationReviewPanel({
+  lead,
+  onReviewed,
+}: {
+  lead: LeadQualificationResult;
+  onReviewed: () => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState<QualificationReview['decision'] | null>(null);
+  const [feedback, setFeedback] = useState('');
+  const canApprove = lead.finalScore >= 75
+    && lead.investmentCapacity.score >= 22
+    && lead.digitalNeed.score >= 22;
+
+  async function submitReview(decision: QualificationReview['decision']) {
+    const normalizedReason = reason.trim();
+    if (!normalizedReason) {
+      setFeedback('Registre o motivo antes de tomar uma decisão.');
+      return;
+    }
+
+    setSubmitting(decision);
+    setFeedback('');
+
+    try {
+      const response = await fetch(`${apiUrl}/businesses/${lead.leadId}/qualification/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, reason: normalizedReason }),
+      });
+
+      if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        throw new Error(problem?.message ?? problem?.title ?? 'Não foi possível registrar a decisão.');
+      }
+
+      setReason('');
+      setFeedback('Decisão registrada com auditoria.');
+      await onReviewed();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Não foi possível registrar a decisão.');
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  return (
+    <section className="review-panel" aria-labelledby={`review-${lead.leadId}`}>
+      <div className="review-heading">
+        <div>
+          <p className="eyebrow eyebrow--dark">Decisão humana</p>
+          <h4 id={`review-${lead.leadId}`}>Revisar qualificação</h4>
+        </div>
+        {lead.review && (
+          <span className={`review-status review-status--${lead.review.decision}`}>
+            {reviewLabels[lead.review.decision]}
+          </span>
+        )}
+      </div>
+
+      {lead.review && (
+        <p className="review-history">
+          Última decisão por {lead.review.actor}: {lead.review.reason}
+        </p>
+      )}
+
+      <label className="review-field">
+        <span>Motivo da decisão</span>
+        <textarea
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={500}
+          placeholder="Descreva a evidência ou o motivo comercial."
+          disabled={submitting !== null}
+        />
+      </label>
+
+      <div className="review-actions">
+        <button
+          className="button button--primary"
+          type="button"
+          onClick={() => void submitReview('approved')}
+          disabled={!canApprove || submitting !== null}
+          title={canApprove ? undefined : 'O lead não atingiu os limites mínimos para preview.'}
+        >
+          {submitting === 'approved' ? 'Aprovando…' : 'Aprovar preview'}
+        </button>
+        <button
+          className="button button--secondary"
+          type="button"
+          onClick={() => void submitReview('deferred')}
+          disabled={submitting !== null}
+        >
+          {submitting === 'deferred' ? 'Adiando…' : 'Adiar'}
+        </button>
+        <button
+          className="button button--danger"
+          type="button"
+          onClick={() => void submitReview('rejected')}
+          disabled={submitting !== null}
+        >
+          {submitting === 'rejected' ? 'Recusando…' : 'Recusar'}
+        </button>
+      </div>
+
+      <p className="review-feedback" aria-live="polite">{feedback}</p>
+    </section>
   );
 }
 
