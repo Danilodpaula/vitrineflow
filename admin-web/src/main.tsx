@@ -54,6 +54,10 @@ type LeadQualificationResult = {
   leadId: string;
   businessName: string;
   segment: string;
+  city: string | null;
+  state: string | null;
+  sourceName: string | null;
+  businessStatus: string | null;
   evaluatedAt: string;
   investmentCapacity: QualificationDimension;
   digitalNeed: QualificationDimension;
@@ -325,6 +329,20 @@ function LeadCard({
               {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(lead.evaluatedAt))}
             </time>
           </p>
+          <dl className="lead-meta" aria-label="Dados do cadastro">
+            <div>
+              <dt>Cidade</dt>
+              <dd>{[lead.city, lead.state].filter(Boolean).join(' · ') || 'Não informada'}</dd>
+            </div>
+            <div>
+              <dt>Fonte</dt>
+              <dd>{lead.sourceName || 'Não informada'}</dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>{lead.businessStatus === 'test_record' ? 'Registro fictício' : (lead.businessStatus || 'Não informado')}</dd>
+            </div>
+          </dl>
         </div>
         <div className="badge-group" aria-label="Classificação">
           <span className={`badge badge--${lead.decision.priority}`}>

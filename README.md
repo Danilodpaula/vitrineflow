@@ -2,7 +2,7 @@
 
 Ferramenta interna para descobrir oportunidades, avaliar a presença digital de negócios locais, gerar demonstrações privadas de websites e apoiar uma abordagem comercial controlada.
 
-> Status: MVP em construção — Sprint 1 de 4.
+> Status: MVP em construção — Sprint 2 de 4.
 
 ## Objetivo do MVP
 
@@ -62,7 +62,7 @@ Os containers se comunicam pela rede Docker `vitrineflow-network`:
 ## Pré-requisitos
 
 - Docker Desktop ou Docker Engine com Docker Compose v2.
-- Portas `5173`, `5432`, `5678` e `8080` livres, ou portas alternativas configuradas no `.env`.
+- Portas `4173`, `5173`, `5432`, `5678` e `8080` livres, ou portas alternativas configuradas no `.env`.
 
 Não é necessário instalar .NET, Node.js, PostgreSQL ou n8n diretamente na máquina.
 

@@ -78,7 +78,11 @@ public sealed record LeadQualificationResult(
     IReadOnlyList<QualificationEvidence> ManualConfirmations,
     IReadOnlyList<QualificationEvidence> IgnoredSignals,
     QualificationReview? Review = null,
-    PreviewSummary? Preview = null);
+    PreviewSummary? Preview = null,
+    string? City = null,
+    string? State = null,
+    string? SourceName = null,
+    string? BusinessStatus = null);
 
 public static class LeadQualificationEngine
 {
