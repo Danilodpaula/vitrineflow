@@ -41,6 +41,33 @@ public sealed class BusinessImportPolicyTests
         Assert.Contains(errors, error => error.StartsWith("sourceUrl must be"));
     }
 
+    [Fact]
+    public void Normalize_CreatesStableIdentityKeysAndCanonicalFields()
+    {
+        var normalized = BusinessImportPolicy.Normalize(ValidRequest() with
+        {
+            DisplayName = "  Oficina   São-José  ",
+            Segment = "  Climatização  e   Refrigeração ",
+            City = " Manaus ",
+            State = " am ",
+            ExternalId = "  CRM-0042  "
+        });
+
+        Assert.Equal("Oficina São-José", normalized.DisplayName);
+        Assert.Equal("AM", normalized.State);
+        Assert.Equal("crm-0042", normalized.ExternalId);
+        Assert.Equal("oficina sao jose", normalized.NormalizedName);
+        Assert.Equal("climatizacao e refrigeracao", normalized.NormalizedSegment);
+    }
+
+    [Theory]
+    [InlineData("Clima São José", "clima sao jose")]
+    [InlineData(" CLIMA---SÃO   JOSÉ ", "clima sao jose")]
+    public void NormalizeIdentityKey_CollapsesEquivalentNames(string value, string expected)
+    {
+        Assert.Equal(expected, BusinessImportPolicy.NormalizeIdentityKey(value));
+    }
+
     private static CreateTestBusinessRequest ValidRequest() => new(
         "Empresa fictícia importada",
         "Climatização e refrigeração",

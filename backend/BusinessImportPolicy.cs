@@ -1,3 +1,24 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+public sealed record NormalizedBusinessImport(
+    string DisplayName,
+    string Segment,
+    string City,
+    string State,
+    string SourceName,
+    DateOnly ObtainedAt,
+    string? LegalName,
+    string? SourceUrl,
+    string? WebsiteUrl,
+    string SourceType,
+    string? ExternalId,
+    string NormalizedName,
+    string NormalizedSegment,
+    string NormalizedCity,
+    string NormalizedState);
+
 public static class BusinessImportPolicy
 {
     public const string FictitiousDataset = "fictitious_dataset";
@@ -14,6 +35,67 @@ public static class BusinessImportPolicy
 
     public static string ConfidenceFor(string sourceType) =>
         sourceType == ManualValidated ? "manually_validated" : "fictitious_dataset";
+
+    public static NormalizedBusinessImport Normalize(CreateTestBusinessRequest request)
+    {
+        var displayName = NormalizeDisplayText(request.DisplayName);
+        var segment = NormalizeDisplayText(request.Segment);
+        var city = NormalizeDisplayText(request.City);
+        var state = NormalizeDisplayText(request.State).ToUpperInvariant();
+        var sourceType = NormalizeSourceType(request.SourceType);
+
+        return new NormalizedBusinessImport(
+            displayName,
+            segment,
+            city,
+            state,
+            NormalizeDisplayText(request.SourceName),
+            request.ObtainedAt!.Value,
+            NormalizeOptionalText(request.LegalName),
+            NormalizeOptionalText(request.SourceUrl),
+            NormalizeOptionalText(request.WebsiteUrl),
+            sourceType,
+            NormalizeOptionalKey(request.ExternalId),
+            NormalizeIdentityKey(displayName),
+            NormalizeIdentityKey(segment),
+            NormalizeIdentityKey(city),
+            NormalizeIdentityKey(state));
+    }
+
+    public static string NormalizeDisplayText(string value) =>
+        Regex.Replace(value.Trim(), @"\s+", " ");
+
+    public static string NormalizeIdentityKey(string value)
+    {
+        var decomposed = NormalizeDisplayText(value).Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        var pendingSeparator = false;
+
+        foreach (var character in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            if (char.IsLetterOrDigit(character))
+            {
+                if (pendingSeparator && builder.Length > 0)
+                {
+                    builder.Append(' ');
+                }
+
+                builder.Append(char.ToLowerInvariant(character));
+                pendingSeparator = false;
+            }
+            else
+            {
+                pendingSeparator = true;
+            }
+        }
+
+        return builder.ToString();
+    }
 
     public static IReadOnlyList<string> Validate(CreateTestBusinessRequest request)
     {
@@ -53,8 +135,20 @@ public static class BusinessImportPolicy
             errors.Add("sourceUrl must be an absolute HTTP or HTTPS URL when provided.");
         }
 
+        if (!string.IsNullOrWhiteSpace(request.ExternalId)
+            && request.ExternalId.Trim().Length > 160)
+        {
+            errors.Add("externalId must contain at most 160 characters.");
+        }
+
         return errors;
     }
+
+    private static string? NormalizeOptionalText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : NormalizeDisplayText(value);
+
+    private static string? NormalizeOptionalKey(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 
     private static void RequireText(string value, string fieldName, ICollection<string> errors)
     {

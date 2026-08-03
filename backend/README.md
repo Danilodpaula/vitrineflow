@@ -42,10 +42,15 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `GET /health/database`: conexão com PostgreSQL.
 - `POST /database/migrations/apply`: aplica migrações pendentes.
 - `GET /database/migrations`: lista migrações aplicadas.
-- `POST /test-businesses`: cadastra uma empresa fictícia local, exigindo `sourceName` e `obtainedAt`; repetições com a mesma identidade devolvem o registro existente sem duplicá-lo.
+- `POST /test-businesses`: cadastra uma empresa fictícia local, exigindo `sourceName`
+  e `obtainedAt`. O campo opcional `externalId` identifica o registro na fonte.
+  Nome, segmento e localidade são normalizados; reimportações equivalentes
+  atualizam o mesmo negócio, e divergências de identidade retornam conflito
+  auditável sem criar cópias.
 - `POST /businesses/import`: entrada controlada equivalente para o radar; aceita
-  apenas `fictitious_dataset` e `manual_validated`, normaliza o tipo da fonte e
-  rejeita fontes não revisadas ou registros reais enquanto não houver allowlist.
+  apenas `fictitious_dataset` e `manual_validated`, normaliza o tipo da fonte,
+  usa `sourceType` + `externalId` quando disponíveis para deduplicar e rejeita
+  fontes não revisadas ou registros reais enquanto não houver allowlist.
 - `GET /test-businesses`: lista empresas fictícias locais.
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
 - `POST /businesses/{id}/qualification`: avalia uma empresa fictícia e persiste
