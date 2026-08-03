@@ -125,6 +125,19 @@ public sealed class LeadQualificationEngineTests
         Assert.Equal(0, technicalCriterion.Points);
     }
 
+    [Fact]
+    public void ReportedCapitalSocial_IsKeptAsAnIgnoredSignal()
+    {
+        var result = LeadQualificationEngine.Evaluate(BaseInput() with
+        {
+            ReportedCapitalSocial = "informado em cadastro público"
+        });
+
+        var ignored = Assert.Single(result.IgnoredSignals);
+        Assert.Equal("Capital social", ignored.Label);
+        Assert.Equal("ignored_signal", ignored.Source);
+    }
+
     [Theory]
     [InlineData("approved", "enter_preview_queue", true, false)]
     [InlineData("rejected", "archive", false, false)]

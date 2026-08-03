@@ -43,6 +43,9 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `POST /database/migrations/apply`: aplica migrações pendentes.
 - `GET /database/migrations`: lista migrações aplicadas.
 - `POST /test-businesses`: cadastra uma empresa fictícia local, exigindo `sourceName` e `obtainedAt`; repetições com a mesma identidade devolvem o registro existente sem duplicá-lo.
+- `POST /businesses/import`: entrada controlada equivalente para o radar; aceita
+  apenas `fictitious_dataset` e `manual_validated`, normaliza o tipo da fonte e
+  rejeita fontes não revisadas ou registros reais enquanto não houver allowlist.
 - `GET /test-businesses`: lista empresas fictícias locais.
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
 - `POST /businesses/{id}/qualification`: avalia uma empresa fictícia e persiste
@@ -59,7 +62,7 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `GET /previews/{token}`: entrega o conteúdo provisório enquanto o token estiver
   ativo e dentro da validade.
 
-As rotas de automação `POST /test-businesses` e
+As rotas de automação `POST /test-businesses`, `POST /businesses/import` e
 `POST /businesses/{id}/qualification` exigem o header
 `X-VitrineFlow-Automation-Key`, configurado por
 `VITRINEFLOW_AUTOMATION_API_KEY` no `.env`. A chave não deve ser gravada no

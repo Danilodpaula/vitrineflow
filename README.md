@@ -43,6 +43,7 @@ vitrineflow/
 | Banco de dados | http://localhost:8080/health/database | Teste da conexão com PostgreSQL |
 | Migrações | http://localhost:8080/database/migrations | Migrações aplicadas |
 | Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
+| Importação controlada | http://localhost:8080/swagger | `POST /businesses/import` com fonte fictícia ou validada |
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
 | Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
