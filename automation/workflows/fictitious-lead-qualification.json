@@ -41,7 +41,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"displayName\": \"Empresa fictícia n8n diária\",\n  \"segment\": \"Climatização e refrigeração\",\n  \"city\": \"Manaus\",\n  \"state\": \"AM\",\n  \"sourceName\": \"Workflow local fictício\",\n  \"obtainedAt\": \"{{ $now.toISODate() }}\",\n  \"isFictitious\": true\n}",
+        "jsonBody": "={\n  \"displayName\": \"Empresa fictícia n8n diária\",\n  \"segment\": \"Climatização e refrigeração\",\n  \"city\": \"Manaus\",\n  \"state\": \"AM\",\n  \"sourceName\": \"Workflow local fictício\",\n  \"sourceType\": \"fictitious_dataset\",\n  \"obtainedAt\": \"{{ $now.toISODate() }}\",\n  \"isFictitious\": true\n}",
         "options": {}
       },
       "id": "create-business",

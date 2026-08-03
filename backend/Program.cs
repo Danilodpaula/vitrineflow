@@ -82,6 +82,17 @@ app.MapPost("/test-businesses", async (
     .WithTags("Test businesses")
     .WithSummary("Creates a fictitious local business with a mandatory source and obtained date.");
 
+app.MapPost("/businesses/import", async (
+        HttpRequest httpRequest,
+        IConfiguration configuration,
+        CreateTestBusinessRequest request,
+        CancellationToken cancellationToken) =>
+    AutomationAuthorization.IsAuthorized(httpRequest, configuration)
+        ? await BusinessRepository.CreateTestBusinessAsync(configuration, request, cancellationToken)
+        : Results.Unauthorized())
+    .WithTags("Controlled imports")
+    .WithSummary("Imports a fictitious business from an explicitly allowed local source type.");
+
 app.MapGet("/test-businesses", BusinessRepository.ListTestBusinessesAsync)
     .WithTags("Test businesses")
     .WithSummary("Lists fictitious local businesses.");

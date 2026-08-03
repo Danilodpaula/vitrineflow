@@ -26,6 +26,8 @@ O n8n não será a fonte principal das regras de negócio. Pontuação, privacid
 
 `workflows/fictitious-lead-qualification.json` cria uma empresa exclusivamente
 fictícia, solicita sua qualificação persistida e consulta a fila de preview. O
+tipo de fonte é declarado como `fictitious_dataset`; fontes fora da allowlist
+local são rejeitadas pela API antes da persistência. O
 arquivo não contém credenciais, vem inativo e mantém as confirmações humanas
 como `false`, portanto nunca libera automaticamente um preview.
 

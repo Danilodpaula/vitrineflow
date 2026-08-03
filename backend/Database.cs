@@ -20,7 +20,8 @@ public sealed record CreateTestBusinessRequest(
     string? LegalName = null,
     string? SourceUrl = null,
     string? WebsiteUrl = null,
-    bool IsFictitious = true);
+    bool IsFictitious = true,
+    string SourceType = BusinessImportPolicy.FictitiousDataset);
 
 public sealed record BusinessSourceResponse(
     Guid Id,
@@ -223,7 +224,7 @@ public static class BusinessRepository
         CreateTestBusinessRequest request,
         CancellationToken cancellationToken)
     {
-        var validationErrors = Validate(request);
+        var validationErrors = BusinessImportPolicy.Validate(request);
 
         if (validationErrors.Count > 0)
         {
@@ -233,6 +234,8 @@ public static class BusinessRepository
                 validationErrors));
         }
 
+        var sourceType = BusinessImportPolicy.NormalizeSourceType(request.SourceType);
+        var sourceConfidence = BusinessImportPolicy.ConfidenceFor(sourceType);
         var businessId = Guid.NewGuid();
         var sourceId = Guid.NewGuid();
         var auditId = Guid.NewGuid();
@@ -292,10 +295,10 @@ public static class BusinessRepository
                     @id,
                     @businessId,
                     @sourceName,
-                    'manual_test',
+                    @sourceType,
                     @sourceUrl,
                     @obtainedAt,
-                    'manual_test'
+                    @confidence
                 );
                 """,
                 connection,
@@ -304,8 +307,10 @@ public static class BusinessRepository
                 command.Parameters.AddWithValue("id", sourceId);
                 command.Parameters.AddWithValue("businessId", businessId);
                 command.Parameters.AddWithValue("sourceName", request.SourceName.Trim());
+                command.Parameters.AddWithValue("sourceType", sourceType);
                 command.Parameters.AddWithValue("sourceUrl", ToDbValue(request.SourceUrl));
                 command.Parameters.AddWithValue("obtainedAt", request.ObtainedAt!.Value);
+                command.Parameters.AddWithValue("confidence", sourceConfidence);
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -356,6 +361,7 @@ public static class BusinessRepository
                     'local-api',
                     jsonb_build_object(
                         'source_name', @sourceName,
+                        'source_type', @sourceType,
                         'obtained_at', @obtainedAt::text,
                         'is_fictitious', true
                     )
@@ -367,6 +373,7 @@ public static class BusinessRepository
                 command.Parameters.AddWithValue("id", auditId);
                 command.Parameters.AddWithValue("businessId", businessId);
                 command.Parameters.AddWithValue("sourceName", request.SourceName.Trim());
+                command.Parameters.AddWithValue("sourceType", sourceType);
                 command.Parameters.AddWithValue("obtainedAt", request.ObtainedAt!.Value);
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -515,41 +522,6 @@ public static class BusinessRepository
                 title: "Database schema is not ready",
                 detail: "Apply the initial migration before listing test businesses.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
-    }
-
-    private static IReadOnlyList<string> Validate(CreateTestBusinessRequest request)
-    {
-        var errors = new List<string>();
-
-        RequireText(request.DisplayName, "displayName", errors);
-        RequireText(request.Segment, "segment", errors);
-        RequireText(request.City, "city", errors);
-        RequireText(request.State, "state", errors);
-        RequireText(request.SourceName, "sourceName", errors);
-
-        if (request.ObtainedAt is null)
-        {
-            errors.Add("obtainedAt is required.");
-        }
-        else if (request.ObtainedAt.Value > DateOnly.FromDateTime(DateTime.UtcNow))
-        {
-            errors.Add("obtainedAt cannot be in the future.");
-        }
-
-        if (!request.IsFictitious)
-        {
-            errors.Add("Only fictitious local test records can be created by this endpoint.");
-        }
-
-        return errors;
-    }
-
-    private static void RequireText(string value, string fieldName, ICollection<string> errors)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            errors.Add($"{fieldName} is required.");
         }
     }
 
