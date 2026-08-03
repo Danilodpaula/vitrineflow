@@ -21,7 +21,8 @@ public sealed record CreateTestBusinessRequest(
     string? SourceUrl = null,
     string? WebsiteUrl = null,
     bool IsFictitious = true,
-    string SourceType = BusinessImportPolicy.FictitiousDataset);
+    string SourceType = BusinessImportPolicy.FictitiousDataset,
+    string? ExternalId = null);
 
 public sealed record BusinessSourceResponse(
     Guid Id,
@@ -29,7 +30,8 @@ public sealed record BusinessSourceResponse(
     string SourceType,
     string? SourceUrl,
     DateOnly ObtainedAt,
-    string Confidence);
+    string Confidence,
+    string? ExternalId);
 
 public sealed record BusinessResponse(
     Guid Id,
@@ -234,8 +236,38 @@ public static class BusinessRepository
                 validationErrors));
         }
 
-        var sourceType = BusinessImportPolicy.NormalizeSourceType(request.SourceType);
-        var sourceConfidence = BusinessImportPolicy.ConfidenceFor(sourceType);
+        var normalized = BusinessImportPolicy.Normalize(request);
+        var sourceConfidence = BusinessImportPolicy.ConfidenceFor(normalized.SourceType);
+
+        var existingMatch = await FindBusinessMatchAsync(
+            configuration,
+            normalized,
+            cancellationToken);
+        if (existingMatch is not null)
+        {
+            if (existingMatch.ConflictReason is not null)
+            {
+                await RecordImportConflictAsync(
+                    configuration,
+                    existingMatch.BusinessId,
+                    normalized,
+                    existingMatch.ConflictReason,
+                    cancellationToken);
+                return Results.Conflict(new ApiError(
+                    "business_import_conflict",
+                    "The provided source identity conflicts with an existing business.",
+                    new[] { existingMatch.ConflictReason }));
+            }
+
+            return await UpdateExistingImportAsync(
+                configuration,
+                existingMatch.BusinessId,
+                existingMatch.MatchKind,
+                normalized,
+                sourceConfidence,
+                cancellationToken);
+        }
+
         var businessId = Guid.NewGuid();
         var sourceId = Guid.NewGuid();
         var auditId = Guid.NewGuid();
@@ -254,6 +286,10 @@ public static class BusinessRepository
                     segment,
                     city,
                     state,
+                    normalized_name,
+                    normalized_segment,
+                    normalized_city,
+                    normalized_state,
                     is_fictitious,
                     status
                 )
@@ -264,6 +300,10 @@ public static class BusinessRepository
                     @segment,
                     @city,
                     @state,
+                    @normalizedName,
+                    @normalizedSegment,
+                    @normalizedCity,
+                    @normalizedState,
                     true,
                     'test_record'
                 );
@@ -272,11 +312,15 @@ public static class BusinessRepository
                 transaction))
             {
                 command.Parameters.AddWithValue("id", businessId);
-                command.Parameters.AddWithValue("displayName", request.DisplayName.Trim());
-                command.Parameters.AddWithValue("legalName", ToDbValue(request.LegalName));
-                command.Parameters.AddWithValue("segment", request.Segment.Trim());
-                command.Parameters.AddWithValue("city", request.City.Trim());
-                command.Parameters.AddWithValue("state", request.State.Trim().ToUpperInvariant());
+                command.Parameters.AddWithValue("displayName", normalized.DisplayName);
+                command.Parameters.AddWithValue("legalName", ToDbValue(normalized.LegalName));
+                command.Parameters.AddWithValue("segment", normalized.Segment);
+                command.Parameters.AddWithValue("city", normalized.City);
+                command.Parameters.AddWithValue("state", normalized.State);
+                command.Parameters.AddWithValue("normalizedName", normalized.NormalizedName);
+                command.Parameters.AddWithValue("normalizedSegment", normalized.NormalizedSegment);
+                command.Parameters.AddWithValue("normalizedCity", normalized.NormalizedCity);
+                command.Parameters.AddWithValue("normalizedState", normalized.NormalizedState);
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -289,7 +333,8 @@ public static class BusinessRepository
                     source_type,
                     source_url,
                     obtained_at,
-                    confidence
+                    confidence,
+                    external_id
                 )
                 VALUES (
                     @id,
@@ -298,7 +343,8 @@ public static class BusinessRepository
                     @sourceType,
                     @sourceUrl,
                     @obtainedAt,
-                    @confidence
+                    @confidence,
+                    @externalId
                 );
                 """,
                 connection,
@@ -306,15 +352,16 @@ public static class BusinessRepository
             {
                 command.Parameters.AddWithValue("id", sourceId);
                 command.Parameters.AddWithValue("businessId", businessId);
-                command.Parameters.AddWithValue("sourceName", request.SourceName.Trim());
-                command.Parameters.AddWithValue("sourceType", sourceType);
-                command.Parameters.AddWithValue("sourceUrl", ToDbValue(request.SourceUrl));
-                command.Parameters.AddWithValue("obtainedAt", request.ObtainedAt!.Value);
+                command.Parameters.AddWithValue("sourceName", normalized.SourceName);
+                command.Parameters.AddWithValue("sourceType", normalized.SourceType);
+                command.Parameters.AddWithValue("sourceUrl", ToDbValue(normalized.SourceUrl));
+                command.Parameters.AddWithValue("obtainedAt", normalized.ObtainedAt);
                 command.Parameters.AddWithValue("confidence", sourceConfidence);
+                command.Parameters.AddWithValue("externalId", ToDbValue(normalized.ExternalId));
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            if (!string.IsNullOrWhiteSpace(request.WebsiteUrl))
+            if (normalized.WebsiteUrl is not null)
             {
                 await using var command = new NpgsqlCommand(
                     """
@@ -339,7 +386,7 @@ public static class BusinessRepository
                     transaction);
                 command.Parameters.AddWithValue("id", Guid.NewGuid());
                 command.Parameters.AddWithValue("businessId", businessId);
-                command.Parameters.AddWithValue("websiteUrl", request.WebsiteUrl.Trim());
+                command.Parameters.AddWithValue("websiteUrl", normalized.WebsiteUrl);
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -362,6 +409,7 @@ public static class BusinessRepository
                     jsonb_build_object(
                         'source_name', @sourceName,
                         'source_type', @sourceType,
+                        'external_id', @externalId,
                         'obtained_at', @obtainedAt::text,
                         'is_fictitious', true
                     )
@@ -372,9 +420,10 @@ public static class BusinessRepository
             {
                 command.Parameters.AddWithValue("id", auditId);
                 command.Parameters.AddWithValue("businessId", businessId);
-                command.Parameters.AddWithValue("sourceName", request.SourceName.Trim());
-                command.Parameters.AddWithValue("sourceType", sourceType);
-                command.Parameters.AddWithValue("obtainedAt", request.ObtainedAt!.Value);
+                command.Parameters.AddWithValue("sourceName", normalized.SourceName);
+                command.Parameters.AddWithValue("sourceType", normalized.SourceType);
+                command.Parameters.AddWithValue("externalId", ToDbValue(normalized.ExternalId));
+                command.Parameters.AddWithValue("obtainedAt", normalized.ObtainedAt);
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -385,17 +434,40 @@ public static class BusinessRepository
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            var existing = await FindBusinessByIdentityAsync(
+            var raceMatch = await FindBusinessMatchAsync(
                 configuration,
-                request,
+                normalized,
                 cancellationToken);
 
-            return existing is null
-                ? Results.Conflict(new ApiError(
-                    "duplicate_test_business",
-                    "A fictitious business with the same identity already exists but could not be loaded.",
-                    new[] { "Query the existing records before retrying." }))
-                : Results.Ok(existing);
+            if (raceMatch is null)
+            {
+                return Results.Conflict(new ApiError(
+                    "business_import_conflict",
+                    "A normalized business or source identity already exists but could not be reconciled.",
+                    new[] { exception.ConstraintName ?? "Unique import identity." }));
+            }
+
+            if (raceMatch.ConflictReason is not null)
+            {
+                await RecordImportConflictAsync(
+                    configuration,
+                    raceMatch.BusinessId,
+                    normalized,
+                    raceMatch.ConflictReason,
+                    cancellationToken);
+                return Results.Conflict(new ApiError(
+                    "business_import_conflict",
+                    "The provided source identity conflicts with an existing business.",
+                    new[] { raceMatch.ConflictReason }));
+            }
+
+            return await UpdateExistingImportAsync(
+                configuration,
+                raceMatch.BusinessId,
+                raceMatch.MatchKind,
+                normalized,
+                sourceConfidence,
+                cancellationToken);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UndefinedTable)
         {
@@ -434,37 +506,309 @@ public static class BusinessRepository
         }
     }
 
-    private static async Task<BusinessResponse?> FindBusinessByIdentityAsync(
+    private static async Task<BusinessImportMatch?> FindBusinessMatchAsync(
         IConfiguration configuration,
-        CreateTestBusinessRequest request,
+        NormalizedBusinessImport import,
         CancellationToken cancellationToken)
     {
-        Guid? businessId = null;
-        await using (var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken))
-        await using (var command = new NpgsqlCommand(
+        await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
+
+        if (import.ExternalId is not null)
+        {
+            await using var externalCommand = new NpgsqlCommand(
+                """
+                SELECT
+                    b.id,
+                    b.normalized_name,
+                    b.normalized_city,
+                    b.normalized_state
+                FROM data_sources source
+                INNER JOIN businesses b ON b.id = source.business_id
+                WHERE source.source_type = @sourceType
+                  AND source.external_id = @externalId
+                LIMIT 1;
+                """,
+                connection);
+            externalCommand.Parameters.AddWithValue("sourceType", import.SourceType);
+            externalCommand.Parameters.AddWithValue("externalId", import.ExternalId);
+
+            await using var reader = await externalCommand.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                var conflictingIdentity =
+                    reader.GetString(1) != import.NormalizedName
+                    && (reader.GetString(2) != import.NormalizedCity
+                        || reader.GetString(3) != import.NormalizedState);
+
+                return new BusinessImportMatch(
+                    reader.GetGuid(0),
+                    "source_external_id",
+                    conflictingIdentity
+                        ? "The same sourceType/externalId points to a different name and locality."
+                        : null);
+            }
+        }
+
+        await using var command = new NpgsqlCommand(
             """
             SELECT id
             FROM businesses
-            WHERE display_name = @displayName
-              AND segment = @segment
-              AND city = @city
-              AND state = @state
+            WHERE normalized_name = @normalizedName
+              AND normalized_segment = @normalizedSegment
+              AND normalized_city = @normalizedCity
+              AND normalized_state = @normalizedState
               AND is_fictitious = true
             LIMIT 1;
             """,
-            connection))
-        {
-            command.Parameters.AddWithValue("displayName", request.DisplayName.Trim());
-            command.Parameters.AddWithValue("segment", request.Segment.Trim());
-            command.Parameters.AddWithValue("city", request.City.Trim());
-            command.Parameters.AddWithValue("state", request.State.Trim().ToUpperInvariant());
-            var result = await command.ExecuteScalarAsync(cancellationToken);
-            businessId = result is Guid id ? id : null;
-        }
+            connection);
+        command.Parameters.AddWithValue("normalizedName", import.NormalizedName);
+        command.Parameters.AddWithValue("normalizedSegment", import.NormalizedSegment);
+        command.Parameters.AddWithValue("normalizedCity", import.NormalizedCity);
+        command.Parameters.AddWithValue("normalizedState", import.NormalizedState);
+        var result = await command.ExecuteScalarAsync(cancellationToken);
 
-        return businessId is null
-            ? null
-            : await FindBusinessByIdAsync(configuration, businessId.Value, cancellationToken);
+        return result is Guid businessId
+            ? new BusinessImportMatch(businessId, "normalized_business_identity", null)
+            : null;
+    }
+
+    private static async Task<IResult> UpdateExistingImportAsync(
+        IConfiguration configuration,
+        Guid businessId,
+        string matchKind,
+        NormalizedBusinessImport import,
+        string sourceConfidence,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+            await using (var command = new NpgsqlCommand(
+                """
+                UPDATE businesses
+                SET
+                    display_name = @displayName,
+                    legal_name = COALESCE(@legalName, legal_name),
+                    segment = @segment,
+                    city = @city,
+                    state = @state,
+                    normalized_name = @normalizedName,
+                    normalized_segment = @normalizedSegment,
+                    normalized_city = @normalizedCity,
+                    normalized_state = @normalizedState,
+                    updated_at = now()
+                WHERE id = @businessId;
+                """,
+                connection,
+                transaction))
+            {
+                command.Parameters.AddWithValue("businessId", businessId);
+                command.Parameters.AddWithValue("displayName", import.DisplayName);
+                command.Parameters.AddWithValue("legalName", ToDbValue(import.LegalName));
+                command.Parameters.AddWithValue("segment", import.Segment);
+                command.Parameters.AddWithValue("city", import.City);
+                command.Parameters.AddWithValue("state", import.State);
+                command.Parameters.AddWithValue("normalizedName", import.NormalizedName);
+                command.Parameters.AddWithValue("normalizedSegment", import.NormalizedSegment);
+                command.Parameters.AddWithValue("normalizedCity", import.NormalizedCity);
+                command.Parameters.AddWithValue("normalizedState", import.NormalizedState);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            Guid? sourceId = null;
+            await using (var findSource = new NpgsqlCommand(
+                """
+                SELECT id
+                FROM data_sources
+                WHERE business_id = @businessId
+                  AND source_type = @sourceType
+                  AND (
+                    (@externalId::text IS NOT NULL AND external_id = @externalId::text)
+                    OR (@externalId::text IS NULL AND external_id IS NULL AND source_name = @sourceName)
+                  )
+                ORDER BY created_at DESC
+                LIMIT 1;
+                """,
+                connection,
+                transaction))
+            {
+                findSource.Parameters.AddWithValue("businessId", businessId);
+                findSource.Parameters.AddWithValue("sourceType", import.SourceType);
+                findSource.Parameters.AddWithValue("externalId", ToDbValue(import.ExternalId));
+                findSource.Parameters.AddWithValue("sourceName", import.SourceName);
+                var result = await findSource.ExecuteScalarAsync(cancellationToken);
+                sourceId = result is Guid id ? id : null;
+            }
+
+            if (sourceId is null)
+            {
+                await using var insertSource = new NpgsqlCommand(
+                    """
+                    INSERT INTO data_sources (
+                        id, business_id, source_name, source_type, source_url,
+                        obtained_at, confidence, external_id
+                    )
+                    VALUES (
+                        @id, @businessId, @sourceName, @sourceType, @sourceUrl,
+                        @obtainedAt, @confidence, @externalId
+                    );
+                    """,
+                    connection,
+                    transaction);
+                insertSource.Parameters.AddWithValue("id", Guid.NewGuid());
+                insertSource.Parameters.AddWithValue("businessId", businessId);
+                insertSource.Parameters.AddWithValue("sourceName", import.SourceName);
+                insertSource.Parameters.AddWithValue("sourceType", import.SourceType);
+                insertSource.Parameters.AddWithValue("sourceUrl", ToDbValue(import.SourceUrl));
+                insertSource.Parameters.AddWithValue("obtainedAt", import.ObtainedAt);
+                insertSource.Parameters.AddWithValue("confidence", sourceConfidence);
+                insertSource.Parameters.AddWithValue("externalId", ToDbValue(import.ExternalId));
+                await insertSource.ExecuteNonQueryAsync(cancellationToken);
+            }
+            else
+            {
+                await using var updateSource = new NpgsqlCommand(
+                    """
+                    UPDATE data_sources
+                    SET
+                        source_name = @sourceName,
+                        source_url = @sourceUrl,
+                        obtained_at = @obtainedAt,
+                        confidence = @confidence
+                    WHERE id = @sourceId;
+                    """,
+                    connection,
+                    transaction);
+                updateSource.Parameters.AddWithValue("sourceId", sourceId.Value);
+                updateSource.Parameters.AddWithValue("sourceName", import.SourceName);
+                updateSource.Parameters.AddWithValue("sourceUrl", ToDbValue(import.SourceUrl));
+                updateSource.Parameters.AddWithValue("obtainedAt", import.ObtainedAt);
+                updateSource.Parameters.AddWithValue("confidence", sourceConfidence);
+                await updateSource.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (import.WebsiteUrl is not null)
+            {
+                await using var upsertWebsite = new NpgsqlCommand(
+                    """
+                    WITH updated AS (
+                        UPDATE website_checks
+                        SET
+                            checked_at = now(),
+                            website_url = @websiteUrl,
+                            status = 'pending_test_check',
+                            mobile_status = 'not_checked',
+                            notes = 'Fictitious local test record only.'
+                        WHERE id = (
+                            SELECT id
+                            FROM website_checks
+                            WHERE business_id = @businessId
+                            ORDER BY checked_at DESC
+                            LIMIT 1
+                        )
+                        RETURNING id
+                    )
+                    INSERT INTO website_checks (
+                        id, business_id, website_url, status, mobile_status, notes
+                    )
+                    SELECT
+                        @id, @businessId, @websiteUrl, 'pending_test_check',
+                        'not_checked', 'Fictitious local test record only.'
+                    WHERE NOT EXISTS (SELECT 1 FROM updated);
+                    """,
+                    connection,
+                    transaction);
+                upsertWebsite.Parameters.AddWithValue("id", Guid.NewGuid());
+                upsertWebsite.Parameters.AddWithValue("businessId", businessId);
+                upsertWebsite.Parameters.AddWithValue("websiteUrl", import.WebsiteUrl);
+                await upsertWebsite.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await using (var audit = new NpgsqlCommand(
+                """
+                INSERT INTO audit_logs (id, entity_type, entity_id, action, actor, details)
+                VALUES (
+                    @id,
+                    'business',
+                    @businessId,
+                    'controlled_import_updated',
+                    'local-api',
+                    jsonb_build_object(
+                        'match_kind', @matchKind,
+                        'source_type', @sourceType,
+                        'external_id', @externalId::text
+                    )
+                );
+                """,
+                connection,
+                transaction))
+            {
+                audit.Parameters.AddWithValue("id", Guid.NewGuid());
+                audit.Parameters.AddWithValue("businessId", businessId);
+                audit.Parameters.AddWithValue("matchKind", matchKind);
+                audit.Parameters.AddWithValue("sourceType", import.SourceType);
+                audit.Parameters.AddWithValue("externalId", ToDbValue(import.ExternalId));
+                await audit.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return Results.Ok(await FindBusinessByIdAsync(configuration, businessId, cancellationToken));
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            var reason = $"The update conflicts with constraint {exception.ConstraintName ?? "unknown"}.";
+            await RecordImportConflictAsync(
+                configuration,
+                businessId,
+                import,
+                reason,
+                cancellationToken);
+            return Results.Conflict(new ApiError(
+                "business_import_conflict",
+                "The controlled update would merge two different business identities.",
+                new[] { reason }));
+        }
+    }
+
+    private static async Task RecordImportConflictAsync(
+        IConfiguration configuration,
+        Guid businessId,
+        NormalizedBusinessImport import,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO audit_logs (id, entity_type, entity_id, action, actor, details)
+            VALUES (
+                @id,
+                'business',
+                @businessId,
+                'controlled_import_conflict',
+                'local-api',
+                jsonb_build_object(
+                    'reason', @reason,
+                    'source_type', @sourceType,
+                    'external_id', @externalId::text,
+                    'normalized_name', @normalizedName,
+                    'normalized_city', @normalizedCity,
+                    'normalized_state', @normalizedState
+                )
+            );
+            """,
+            connection);
+        command.Parameters.AddWithValue("id", Guid.NewGuid());
+        command.Parameters.AddWithValue("businessId", businessId);
+        command.Parameters.AddWithValue("reason", reason);
+        command.Parameters.AddWithValue("sourceType", import.SourceType);
+        command.Parameters.AddWithValue("externalId", ToDbValue(import.ExternalId));
+        command.Parameters.AddWithValue("normalizedName", import.NormalizedName);
+        command.Parameters.AddWithValue("normalizedCity", import.NormalizedCity);
+        command.Parameters.AddWithValue("normalizedState", import.NormalizedState);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public static async Task<IResult> ListTestBusinessesAsync(
@@ -491,7 +835,8 @@ public static class BusinessRepository
                     s.source_type,
                     s.source_url,
                     s.obtained_at,
-                    s.confidence
+                    s.confidence,
+                    s.external_id
                 FROM businesses b
                 INNER JOIN LATERAL (
                     SELECT *
@@ -548,7 +893,8 @@ public static class BusinessRepository
                 s.source_type,
                 s.source_url,
                 s.obtained_at,
-                s.confidence
+                s.confidence,
+                s.external_id
             FROM businesses b
             INNER JOIN LATERAL (
                 SELECT *
@@ -591,7 +937,8 @@ public static class BusinessRepository
                 reader.GetString(reader.GetOrdinal("source_type")),
                 GetNullableString(reader, "source_url"),
                 reader.GetFieldValue<DateOnly>(reader.GetOrdinal("obtained_at")),
-                reader.GetString(reader.GetOrdinal("confidence"))));
+                reader.GetString(reader.GetOrdinal("confidence")),
+                GetNullableString(reader, "external_id")));
     }
 
     private static string? GetNullableString(NpgsqlDataReader reader, string columnName)
@@ -604,4 +951,9 @@ public static class BusinessRepository
     {
         return string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();
     }
+
+    private sealed record BusinessImportMatch(
+        Guid BusinessId,
+        string MatchKind,
+        string? ConflictReason);
 }

@@ -159,9 +159,16 @@ curl -X POST http://localhost:8080/test-businesses \
     "city": "Manaus",
     "state": "AM",
     "sourceName": "Teste local manual",
-    "obtainedAt": "2026-07-30"
+    "obtainedAt": "2026-07-30",
+    "sourceType": "manual_validated",
+    "externalId": "teste-local-001"
   }'
 ```
+
+Reenviar o mesmo `sourceType` + `externalId`, ou a mesma identidade normalizada
+de nome, segmento e localidade, atualiza o registro existente. Uma divergência
+incompatível para o mesmo identificador retorna `409 business_import_conflict`
+e fica registrada na auditoria.
 
 n8n:
 
