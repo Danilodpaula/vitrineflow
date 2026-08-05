@@ -50,6 +50,23 @@ type PreviewSummary = {
   expiresAt: string;
 };
 
+type WebsitePresenceStatus = 'pending' | 'verified' | 'failed' | 'unavailable';
+
+type WebsitePresenceResult = {
+  businessId: string;
+  businessName: string;
+  websiteUrl: string | null;
+  finalUrl: string | null;
+  status: WebsitePresenceStatus;
+  source: 'provided' | 'imported' | 'not_available';
+  httpStatusCode: number | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  evidence: Record<string, unknown>;
+  durationMs: number | null;
+  checkedAt: string | null;
+};
+
 type LeadQualificationResult = {
   leadId: string;
   businessName: string;
@@ -107,29 +124,59 @@ const statusLabels: Record<LoadState, string> = {
   unavailable: 'API indisponível',
 };
 
+const websiteStatusLabels: Record<WebsitePresenceStatus, string> = {
+  pending: 'Pendente',
+  verified: 'Verificado',
+  failed: 'Falhou',
+  unavailable: 'Indisponível',
+};
+
+const websiteSourceLabels: Record<WebsitePresenceResult['source'], string> = {
+  provided: 'Informado na checagem',
+  imported: 'Cadastro importado',
+  not_available: 'Não informado',
+};
+
+const websiteErrorLabels: Record<string, string> = {
+  website_not_provided: 'Informe uma URL para iniciar a verificação.',
+  invalid_url: 'A URL precisa ser um endereço HTTP ou HTTPS válido.',
+  url_too_long: 'A URL ultrapassa o limite permitido.',
+  credentials_not_allowed: 'URLs com usuário ou senha incorporados não são permitidas.',
+  unsafe_destination: 'O destino aponta para uma rede local, privada ou reservada e foi bloqueado.',
+  dns_failure: 'O domínio não pôde ser localizado pelo DNS.',
+  timeout: 'O site não respondeu dentro do tempo limite.',
+  connection_failure: 'Não foi possível estabelecer uma conexão com o site.',
+  too_many_redirects: 'O site excedeu o limite seguro de redirecionamentos.',
+  http_error: 'O site respondeu com um erro HTTP.',
+};
+
 function App() {
   const [leads, setLeads] = useState<LeadQualificationResult[]>([]);
   const [previewQueue, setPreviewQueue] = useState<LeadQualificationResult[]>([]);
+  const [websitePresence, setWebsitePresence] = useState<WebsitePresenceResult[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
 
   const loadData = useCallback(async () => {
     try {
-      const [leadsResponse, queueResponse] = await Promise.all([
+      const [leadsResponse, queueResponse, websiteResponse] = await Promise.all([
         fetch(`${apiUrl}/leads/qualification`),
         fetch(`${apiUrl}/preview-queue`),
+        fetch(`${apiUrl}/website-presence`),
       ]);
 
-      if (!leadsResponse.ok || !queueResponse.ok) {
+      if (!leadsResponse.ok || !queueResponse.ok || !websiteResponse.ok) {
         throw new Error('API indisponível');
       }
 
-      const [qualifiedLeads, queuedLeads] = await Promise.all([
+      const [qualifiedLeads, queuedLeads, websiteResults] = await Promise.all([
         leadsResponse.json(),
         queueResponse.json(),
+        websiteResponse.json(),
       ]);
 
       setLeads(qualifiedLeads);
       setPreviewQueue(queuedLeads);
+      setWebsitePresence(websiteResults);
       setLoadState('connected');
     } catch {
       setLoadState('unavailable');
@@ -146,8 +193,9 @@ function App() {
       highPriority: leads.filter((lead) => lead.decision.priority === 'high').length,
       pendingReview: leads.filter((lead) => lead.decision.requiresHumanReview).length,
       previewQueue: previewQueue.length,
+      verifiedWebsites: websitePresence.filter((item) => item.status === 'verified').length,
     }),
-    [leads, previewQueue],
+    [leads, previewQueue, websitePresence],
   );
 
   return (
@@ -159,7 +207,7 @@ function App() {
           </span>
           <span>VitrineFlow</span>
         </a>
-        <span className="version-chip">Painel interno · Earth 1.1</span>
+        <span className="version-chip">Painel interno · Earth 1.2</span>
       </header>
 
       <section className="hero container" aria-labelledby="page-title">
@@ -196,6 +244,7 @@ function App() {
             <div className="pulse-meta">
               <span className="chip">{metrics.pendingReview} para revisar</span>
               <span className="chip">{metrics.previewQueue} em preview</span>
+              <span className="chip">{metrics.verifiedWebsites} sites verificados</span>
             </div>
           </div>
         </aside>
@@ -232,6 +281,34 @@ function App() {
                     : previewQueue.map((lead) => lead.businessName).join(' · ')}
                 </p>
               </div>
+            </div>
+          </section>
+
+          <section className="content-section" aria-labelledby="presence-title">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow eyebrow--dark">Presença digital</p>
+                <h2 id="presence-title">Evidências do website</h2>
+              </div>
+              <p>
+                Checagens leves e rastreáveis confirmam disponibilidade sem coletar conteúdo ou acessar redes privadas.
+              </p>
+            </div>
+
+            <div className="presence-list">
+              {websitePresence.map((item) => (
+                <WebsitePresenceCard key={item.businessId} item={item} onChecked={loadData} />
+              ))}
+
+              {loadState === 'connected' && websitePresence.length === 0 && (
+                <div className="empty-state">
+                  <span className="empty-state-mark" aria-hidden="true" />
+                  <div>
+                    <strong>Nenhum negócio para verificar</strong>
+                    <p>Os registros importados aparecerão aqui.</p>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 
@@ -295,6 +372,114 @@ function App() {
         <span>Decisões cuidadosas constroem relações melhores.</span>
       </footer>
     </div>
+  );
+}
+
+function WebsitePresenceCard({
+  item,
+  onChecked,
+}: {
+  item: WebsitePresenceResult;
+  onChecked: () => Promise<void>;
+}) {
+  const [websiteUrl, setWebsiteUrl] = useState(item.websiteUrl ?? '');
+  const [checking, setChecking] = useState(false);
+  const [feedback, setFeedback] = useState('');
+
+  useEffect(() => {
+    setWebsiteUrl(item.websiteUrl ?? '');
+  }, [item.websiteUrl]);
+
+  async function checkWebsite() {
+    setChecking(true);
+    setFeedback('');
+    try {
+      const response = await fetch(`${apiUrl}/businesses/${item.businessId}/website-checks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ websiteUrl: websiteUrl.trim() || null }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.message ?? result?.title ?? 'Não foi possível verificar o website.');
+      }
+
+      const message = result.errorCode
+        ? websiteErrorLabels[result.errorCode] ?? result.errorMessage
+        : 'Website verificado e evidência registrada.';
+      setFeedback(message);
+      await onChecked();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Não foi possível verificar o website.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const displayedUrl = item.finalUrl ?? item.websiteUrl;
+  const errorLabel = item.errorCode
+    ? websiteErrorLabels[item.errorCode] ?? item.errorMessage
+    : null;
+
+  return (
+    <article className="presence-card">
+      <div className="presence-card__heading">
+        <div>
+          <p className="eyebrow eyebrow--dark">{websiteSourceLabels[item.source]}</p>
+          <h3>{item.businessName}</h3>
+        </div>
+        <span className={`presence-status presence-status--${item.status}`}>
+          {websiteStatusLabels[item.status]}
+        </span>
+      </div>
+
+      <dl className="presence-meta">
+        <div>
+          <dt>Destino</dt>
+          <dd>
+            {displayedUrl && /^https?:\/\//i.test(displayedUrl) ? (
+              <a href={displayedUrl} target="_blank" rel="noreferrer">{displayedUrl}</a>
+            ) : displayedUrl || 'Não informado'}
+          </dd>
+        </div>
+        <div>
+          <dt>Resposta</dt>
+          <dd>{item.httpStatusCode ? `HTTP ${item.httpStatusCode}` : 'Sem resposta HTTP'}</dd>
+        </div>
+        <div>
+          <dt>Última checagem</dt>
+          <dd>
+            {item.checkedAt
+              ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.checkedAt))
+              : 'Ainda não executada'}
+          </dd>
+        </div>
+        <div>
+          <dt>Duração</dt>
+          <dd>{item.durationMs === null ? 'Não medida' : `${item.durationMs} ms`}</dd>
+        </div>
+      </dl>
+
+      {errorLabel && <p className="presence-message presence-message--error">{errorLabel}</p>}
+
+      <div className="presence-action">
+        <label className="presence-field">
+          <span>URL do website</span>
+          <input
+            type="url"
+            value={websiteUrl}
+            onChange={(event) => setWebsiteUrl(event.target.value)}
+            placeholder="https://empresa.example"
+            maxLength={2048}
+            disabled={checking}
+          />
+        </label>
+        <button className="button button--primary" type="button" onClick={() => void checkWebsite()} disabled={checking}>
+          {checking ? 'Verificando…' : item.checkedAt ? 'Verificar novamente' : 'Verificar site'}
+        </button>
+      </div>
+      <p className="review-feedback" aria-live="polite">{feedback}</p>
+    </article>
   );
 }
 

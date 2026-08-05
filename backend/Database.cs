@@ -377,7 +377,7 @@ public static class BusinessRepository
                         @id,
                         @businessId,
                         @websiteUrl,
-                        'pending_test_check',
+                        'pending',
                         'not_checked',
                         'Fictitious local test record only.'
                     );
@@ -698,9 +698,16 @@ public static class BusinessRepository
                         SET
                             checked_at = now(),
                             website_url = @websiteUrl,
-                            status = 'pending_test_check',
+                            status = 'pending',
                             mobile_status = 'not_checked',
-                            notes = 'Fictitious local test record only.'
+                            notes = 'Fictitious local test record only.',
+                            source = 'imported',
+                            final_url = NULL,
+                            http_status_code = NULL,
+                            error_code = NULL,
+                            error_message = NULL,
+                            evidence = '{}'::jsonb,
+                            duration_ms = NULL
                         WHERE id = (
                             SELECT id
                             FROM website_checks
@@ -714,7 +721,7 @@ public static class BusinessRepository
                         id, business_id, website_url, status, mobile_status, notes
                     )
                     SELECT
-                        @id, @businessId, @websiteUrl, 'pending_test_check',
+                        @id, @businessId, @websiteUrl, 'pending',
                         'not_checked', 'Fictitious local test record only.'
                     WHERE NOT EXISTS (SELECT 1 FROM updated);
                     """,

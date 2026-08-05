@@ -45,6 +45,7 @@ vitrineflow/
 | Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
 | Importação controlada | http://localhost:8080/swagger | `POST /businesses/import` com fonte fictícia ou validada |
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
+| Presença digital | http://localhost:8080/website-presence | Status e evidências das checagens de website |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
 | Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
 | n8n | http://localhost:5678 | Automações |

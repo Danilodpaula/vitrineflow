@@ -4,6 +4,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddSingleton<WebsiteProbe>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -100,6 +101,14 @@ app.MapGet("/test-businesses", BusinessRepository.ListTestBusinessesAsync)
 app.MapGet("/test-businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync)
     .WithTags("Test businesses")
     .WithSummary("Gets a fictitious local business by id.");
+
+app.MapGet("/website-presence", WebsitePresenceRepository.ListAsync)
+    .WithTags("Website presence")
+    .WithSummary("Lists the latest persisted website presence state for each fictitious business.");
+
+app.MapPost("/businesses/{businessId:guid}/website-checks", WebsitePresenceRepository.CheckAsync)
+    .WithTags("Website presence")
+    .WithSummary("Performs a lightweight and SSRF-safe website availability check and stores the evidence.");
 
 app.MapGet("/leads/qualification", QualificationRepository.ListLatestAsync)
     .WithTags("Lead qualification")

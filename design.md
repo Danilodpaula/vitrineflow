@@ -121,6 +121,9 @@ Movimento usa 120 ms rápido, 200 ms base e
 - Controles de preview: aparecem como próxima etapa dentro do painel de decisão,
   separados por borda canônica. Gerar ou abrir o preview é a única ação primária
   dessa sub-região e o estado inclui validade em texto, nunca apenas em cor.
+- Cartões de presença digital: exibem negócio, origem da URL, estado textual,
+  resposta HTTP, data e duração da checagem. O campo de URL e a única ação
+  primária ficam em uma faixa inferior; falhas usam mensagem escrita além da cor.
 
 ## Acessibilidade
 
