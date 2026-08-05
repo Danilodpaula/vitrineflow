@@ -53,6 +53,11 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
   fontes não revisadas ou registros reais enquanto não houver allowlist.
 - `GET /test-businesses`: lista empresas fictícias locais.
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
+- `GET /website-presence`: lista o estado mais recente da presença digital de
+  cada negócio, incluindo URL, origem, resposta HTTP, evidências e falha.
+- `POST /businesses/{id}/website-checks`: verifica a URL informada no payload ou
+  reutiliza a URL importada. A checagem lê somente cabeçalhos, limita tempo e
+  redirecionamentos e bloqueia destinos locais, privados ou reservados.
 - `POST /businesses/{id}/qualification`: avalia uma empresa fictícia e persiste
   pontuação, evidências, decisão e auditoria.
 - `POST /businesses/{id}/qualification/review`: aprova, recusa ou adia a
@@ -74,3 +79,15 @@ As rotas de automação `POST /test-businesses`, `POST /businesses/import` e
 workflow nem versionada.
 
 O endpoint de cadastro aceita somente registros fictícios e não recebe telefone, e-mail pessoal, CPF, quadro societário ou qualquer dado real de contato.
+
+Exemplo de verificação manual:
+
+```bash
+curl -X POST http://localhost:8080/businesses/ID_DO_NEGOCIO/website-checks \
+  -H "Content-Type: application/json" \
+  -d '{"websiteUrl":"https://example.com"}'
+```
+
+Os estados persistidos são `pending`, `verified`, `failed` e `unavailable`.
+Falhas de validação, DNS, timeout, conexão, HTTP e segurança incluem um código e
+uma mensagem compreensíveis. Nenhum corpo de página é lido pela verificação.
