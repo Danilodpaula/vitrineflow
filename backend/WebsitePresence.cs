@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using Npgsql;
 
@@ -17,6 +18,10 @@ public sealed record WebsitePresenceResponse(
     string? ErrorCode,
     string? ErrorMessage,
     IReadOnlyDictionary<string, object?> Evidence,
+    string MobileStatus,
+    string QualityStatus,
+    int? QualityScore,
+    IReadOnlyList<WebsiteQualityCheck> QualityChecks,
     int? DurationMs,
     DateTime? CheckedAt);
 
@@ -28,7 +33,8 @@ public sealed record WebsiteProbeResult(
     string? ErrorCode,
     string? ErrorMessage,
     IReadOnlyDictionary<string, object?> Evidence,
-    int DurationMs);
+    int DurationMs,
+    WebsiteQualityAssessment Quality);
 
 public static class WebsitePresencePolicy
 {
@@ -159,7 +165,9 @@ public sealed class WebsiteProbe : IDisposable
         var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
-            AutomaticDecompression = DecompressionMethods.None,
+            AutomaticDecompression = DecompressionMethods.GZip
+                | DecompressionMethods.Deflate
+                | DecompressionMethods.Brotli,
             ConnectTimeout = TimeSpan.FromSeconds(4),
             UseCookies = false,
             UseProxy = false,
@@ -183,7 +191,7 @@ public sealed class WebsiteProbe : IDisposable
             for (var redirectCount = 0; redirectCount <= MaximumRedirects; redirectCount++)
             {
                 var addresses = await ResolveAndValidateAsync(currentUri.Host, timeout.Token);
-                using var response = await SendHeadersOnlyAsync(currentUri, timeout.Token);
+                using var response = await SendAsync(currentUri, timeout.Token);
                 var statusCode = (int)response.StatusCode;
 
                 if (statusCode is >= 300 and < 400 && response.Headers.Location is not null)
@@ -227,12 +235,35 @@ public sealed class WebsiteProbe : IDisposable
                     continue;
                 }
 
-                stopwatch.Stop();
                 var status = WebsitePresencePolicy.StatusForHttpCode(statusCode);
                 var errorCode = status == "verified" ? null : "http_error";
                 var errorMessage = status == "verified"
                     ? null
                     : $"The website responded with HTTP status {statusCode}.";
+                var contentType = response.Content.Headers.ContentType?.MediaType;
+                var strategy = "headers_only";
+                int? bodyBytes = null;
+                var bodyTruncated = false;
+                var quality = WebsiteQualityAssessment.NotChecked;
+
+                if (status == "verified"
+                    && statusCode is >= 200 and < 300
+                    && WebsiteQualityPolicy.IsHtmlMediaType(contentType))
+                {
+                    var body = await ReadLimitedHtmlAsync(response, timeout.Token);
+                    bodyBytes = body.BytesRead;
+                    bodyTruncated = body.Truncated;
+                    strategy = "limited_html";
+                    stopwatch.Stop();
+                    quality = WebsiteQualityPolicy.Assess(
+                        currentUri,
+                        body.Html,
+                        (int)stopwatch.ElapsedMilliseconds);
+                }
+                else
+                {
+                    stopwatch.Stop();
+                }
 
                 return new WebsiteProbeResult(
                     initialUri.ToString(),
@@ -241,8 +272,16 @@ public sealed class WebsiteProbe : IDisposable
                     statusCode,
                     errorCode,
                     errorMessage,
-                    Evidence(currentUri, redirectCount, addresses.Length, "headers_only"),
-                    (int)stopwatch.ElapsedMilliseconds);
+                    Evidence(
+                        currentUri,
+                        redirectCount,
+                        addresses.Length,
+                        strategy,
+                        contentType,
+                        bodyBytes,
+                        bodyTruncated),
+                    (int)stopwatch.ElapsedMilliseconds,
+                    quality);
             }
 
             throw new InvalidOperationException("Unexpected redirect loop termination.");
@@ -291,24 +330,65 @@ public sealed class WebsiteProbe : IDisposable
 
     public void Dispose() => _client.Dispose();
 
-    private async Task<HttpResponseMessage> SendHeadersOnlyAsync(Uri uri, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(Uri uri, CancellationToken cancellationToken)
     {
-        using var head = CreateRequest(HttpMethod.Head, uri);
-        var response = await _client.SendAsync(head, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (response.StatusCode is not (HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented))
-        {
-            return response;
-        }
-
-        response.Dispose();
         using var get = CreateRequest(HttpMethod.Get, uri);
         return await _client.SendAsync(get, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }
+
+    private static async Task<LimitedHtmlBody> ReadLimitedHtmlAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream(WebsiteQualityPolicy.MaximumHtmlBytes);
+        var chunk = new byte[8192];
+
+        while (buffer.Length <= WebsiteQualityPolicy.MaximumHtmlBytes)
+        {
+            var remaining = WebsiteQualityPolicy.MaximumHtmlBytes + 1 - (int)buffer.Length;
+            var read = await content.ReadAsync(
+                chunk.AsMemory(0, Math.Min(chunk.Length, remaining)),
+                cancellationToken);
+            if (read == 0)
+            {
+                break;
+            }
+
+            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
+        }
+
+        var bytes = buffer.ToArray();
+        var truncated = bytes.Length > WebsiteQualityPolicy.MaximumHtmlBytes;
+        var analyzedLength = Math.Min(bytes.Length, WebsiteQualityPolicy.MaximumHtmlBytes);
+        var encoding = ResolveEncoding(response.Content.Headers.ContentType?.CharSet);
+        return new LimitedHtmlBody(
+            encoding.GetString(bytes, 0, analyzedLength),
+            analyzedLength,
+            truncated);
+    }
+
+    private static Encoding ResolveEncoding(string? charset)
+    {
+        if (string.IsNullOrWhiteSpace(charset))
+        {
+            return Encoding.UTF8;
+        }
+
+        try
+        {
+            return Encoding.GetEncoding(charset.Trim('"', '\''));
+        }
+        catch (ArgumentException)
+        {
+            return Encoding.UTF8;
+        }
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri)
     {
         var request = new HttpRequestMessage(method, uri);
-        request.Headers.UserAgent.ParseAdd("VitrineFlow-WebsiteCheck/1.0");
+        request.Headers.UserAgent.ParseAdd("VitrineFlow-WebsiteCheck/2.0");
         request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml;q=0.8,*/*;q=0.1");
         return request;
     }
@@ -379,21 +459,28 @@ public sealed class WebsiteProbe : IDisposable
             errorCode,
             errorMessage,
             Evidence(finalUri ?? initialUri, redirects, resolvedAddresses, "headers_only"),
-            (int)stopwatch.ElapsedMilliseconds);
+            (int)stopwatch.ElapsedMilliseconds,
+            WebsiteQualityAssessment.NotChecked);
     }
 
     private static IReadOnlyDictionary<string, object?> Evidence(
         Uri uri,
         int redirects,
         int resolvedAddresses,
-        string strategy) =>
+        string strategy,
+        string? contentType = null,
+        int? bodyBytes = null,
+        bool bodyTruncated = false) =>
         new Dictionary<string, object?>
         {
             ["host"] = uri.IdnHost,
             ["scheme"] = uri.Scheme,
             ["redirects"] = redirects,
             ["resolved_addresses"] = resolvedAddresses,
-            ["strategy"] = strategy
+            ["strategy"] = strategy,
+            ["content_type"] = contentType,
+            ["body_bytes"] = bodyBytes,
+            ["body_truncated"] = bodyTruncated
         };
 
     private static UnsafeWebsiteDestinationException? FindUnsafeDestination(Exception exception)
@@ -410,6 +497,7 @@ public sealed class WebsiteProbe : IDisposable
     }
 
     private sealed class UnsafeWebsiteDestinationException(string message) : Exception(message);
+    private sealed record LimitedHtmlBody(string Html, int BytesRead, bool Truncated);
 }
 
 public static class WebsitePresenceRepository
@@ -434,6 +522,10 @@ public static class WebsitePresenceRepository
                 latest_check.error_code,
                 latest_check.error_message,
                 COALESCE(latest_check.evidence, '{}'::jsonb)::text AS evidence,
+                COALESCE(latest_check.mobile_status, 'not_checked') AS mobile_status,
+                COALESCE(latest_check.quality_status, 'not_checked') AS quality_status,
+                latest_check.quality_score,
+                COALESCE(latest_check.quality_checks, '[]'::jsonb)::text AS quality_checks,
                 latest_check.duration_ms,
                 CASE
                     WHEN latest_check.status = 'pending' THEN NULL
@@ -500,7 +592,8 @@ public static class WebsitePresenceRepository
                 errorCode,
                 errorMessage,
                 new Dictionary<string, object?> { ["strategy"] = "validation_only" },
-                0);
+                0,
+                WebsiteQualityAssessment.NotChecked);
         }
         else
         {
@@ -519,6 +612,10 @@ public static class WebsitePresenceRepository
             result.ErrorCode,
             result.ErrorMessage,
             result.Evidence,
+            result.Quality.MobileStatus,
+            result.Quality.Status,
+            result.Quality.Score,
+            result.Quality.Checks,
             result.DurationMs,
             checkedAt);
 
@@ -569,12 +666,12 @@ public static class WebsitePresenceRepository
             INSERT INTO website_checks (
                 id, business_id, checked_at, website_url, status, mobile_status, notes,
                 source, final_url, http_status_code, error_code, error_message,
-                evidence, duration_ms
+                evidence, quality_status, quality_score, quality_checks, duration_ms
             )
             VALUES (
-                @id, @businessId, @checkedAt, @websiteUrl, @status, 'not_checked', @notes,
+                @id, @businessId, @checkedAt, @websiteUrl, @status, @mobileStatus, @notes,
                 @source, @finalUrl, @httpStatusCode, @errorCode, @errorMessage,
-                @evidence::jsonb, @durationMs
+                @evidence::jsonb, @qualityStatus, @qualityScore, @qualityChecks::jsonb, @durationMs
             );
             """,
             connection,
@@ -592,6 +689,12 @@ public static class WebsitePresenceRepository
             command.Parameters.AddWithValue("errorCode", DbValue(response.ErrorCode));
             command.Parameters.AddWithValue("errorMessage", DbValue(response.ErrorMessage));
             command.Parameters.AddWithValue("evidence", JsonSerializer.Serialize(response.Evidence, JsonOptions));
+            command.Parameters.AddWithValue("mobileStatus", response.MobileStatus);
+            command.Parameters.AddWithValue("qualityStatus", response.QualityStatus);
+            command.Parameters.AddWithValue("qualityScore", DbValue(response.QualityScore));
+            command.Parameters.AddWithValue(
+                "qualityChecks",
+                JsonSerializer.Serialize(response.QualityChecks, JsonOptions));
             command.Parameters.AddWithValue("durationMs", DbValue(response.DurationMs));
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -610,7 +713,9 @@ public static class WebsitePresenceRepository
                     'source', @source,
                     'website_url', @websiteUrl::text,
                     'http_status_code', @httpStatusCode::integer,
-                    'error_code', @errorCode::text
+                    'error_code', @errorCode::text,
+                    'quality_status', @qualityStatus,
+                    'quality_score', @qualityScore::integer
                 )
             );
             """,
@@ -624,6 +729,8 @@ public static class WebsitePresenceRepository
             command.Parameters.AddWithValue("websiteUrl", DbValue(response.WebsiteUrl));
             command.Parameters.AddWithValue("httpStatusCode", DbValue(response.HttpStatusCode));
             command.Parameters.AddWithValue("errorCode", DbValue(response.ErrorCode));
+            command.Parameters.AddWithValue("qualityStatus", response.QualityStatus);
+            command.Parameters.AddWithValue("qualityScore", DbValue(response.QualityScore));
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -636,6 +743,10 @@ public static class WebsitePresenceRepository
                 reader.GetString(reader.GetOrdinal("evidence")),
                 JsonOptions)
             ?? new Dictionary<string, object?>();
+        var qualityChecks = JsonSerializer.Deserialize<List<WebsiteQualityCheck>>(
+                reader.GetString(reader.GetOrdinal("quality_checks")),
+                JsonOptions)
+            ?? new List<WebsiteQualityCheck>();
 
         return new WebsitePresenceResponse(
             reader.GetGuid(reader.GetOrdinal("id")),
@@ -648,6 +759,10 @@ public static class WebsitePresenceRepository
             NullableString(reader, "error_code"),
             NullableString(reader, "error_message"),
             evidence,
+            reader.GetString(reader.GetOrdinal("mobile_status")),
+            reader.GetString(reader.GetOrdinal("quality_status")),
+            NullableInt(reader, "quality_score"),
+            qualityChecks,
             NullableInt(reader, "duration_ms"),
             NullableDateTime(reader, "checked_at"));
     }

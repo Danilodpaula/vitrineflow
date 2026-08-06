@@ -51,6 +51,18 @@ type PreviewSummary = {
 };
 
 type WebsitePresenceStatus = 'pending' | 'verified' | 'failed' | 'unavailable';
+type WebsiteQualityStatus = 'not_checked' | 'good' | 'needs_attention' | 'critical';
+type WebsiteMobileStatus = 'not_checked' | 'ready' | 'needs_attention';
+type WebsiteQualityCheckStatus = 'passed' | 'warning' | 'failed';
+
+type WebsiteQualityCheck = {
+  id: string;
+  label: string;
+  status: WebsiteQualityCheckStatus;
+  points: number;
+  maxPoints: number;
+  message: string;
+};
 
 type WebsitePresenceResult = {
   businessId: string;
@@ -63,6 +75,10 @@ type WebsitePresenceResult = {
   errorCode: string | null;
   errorMessage: string | null;
   evidence: Record<string, unknown>;
+  mobileStatus: WebsiteMobileStatus;
+  qualityStatus: WebsiteQualityStatus;
+  qualityScore: number | null;
+  qualityChecks: WebsiteQualityCheck[];
   durationMs: number | null;
   checkedAt: string | null;
 };
@@ -137,6 +153,32 @@ const websiteSourceLabels: Record<WebsitePresenceResult['source'], string> = {
   not_available: 'Não informado',
 };
 
+const websiteQualityLabels: Record<WebsiteQualityStatus, string> = {
+  not_checked: 'Não diagnosticado',
+  good: 'Boa qualidade',
+  needs_attention: 'Pede atenção',
+  critical: 'Situação crítica',
+};
+
+const websiteMobileLabels: Record<WebsiteMobileStatus, string> = {
+  not_checked: 'Não avaliado',
+  ready: 'Viewport responsivo',
+  needs_attention: 'Viewport ausente',
+};
+
+const websiteQualityTones: Record<WebsiteQualityStatus, WebsitePresenceStatus> = {
+  not_checked: 'pending',
+  good: 'verified',
+  needs_attention: 'unavailable',
+  critical: 'failed',
+};
+
+const websiteCheckMarks: Record<WebsiteQualityCheckStatus, string> = {
+  passed: '✓',
+  warning: '!',
+  failed: '×',
+};
+
 const websiteErrorLabels: Record<string, string> = {
   website_not_provided: 'Informe uma URL para iniciar a verificação.',
   invalid_url: 'A URL precisa ser um endereço HTTP ou HTTPS válido.',
@@ -207,7 +249,7 @@ function App() {
           </span>
           <span>VitrineFlow</span>
         </a>
-        <span className="version-chip">Painel interno · Earth 1.2</span>
+        <span className="version-chip">Painel interno · Earth 1.3</span>
       </header>
 
       <section className="hero container" aria-labelledby="page-title">
@@ -291,7 +333,7 @@ function App() {
                 <h2 id="presence-title">Evidências do website</h2>
               </div>
               <p>
-                Checagens leves e rastreáveis confirmam disponibilidade sem coletar conteúdo ou acessar redes privadas.
+                Uma amostra limitada do HTML confirma disponibilidade e organiza sinais técnicos sem acessar redes privadas.
               </p>
             </div>
 
@@ -406,7 +448,9 @@ function WebsitePresenceCard({
 
       const message = result.errorCode
         ? websiteErrorLabels[result.errorCode] ?? result.errorMessage
-        : 'Website verificado e evidência registrada.';
+        : result.qualityScore === null
+          ? 'Website verificado; o formato da resposta não permitiu diagnóstico técnico.'
+          : 'Website e diagnóstico técnico registrados.';
       setFeedback(message);
       await onChecked();
     } catch (error) {
@@ -428,9 +472,14 @@ function WebsitePresenceCard({
           <p className="eyebrow eyebrow--dark">{websiteSourceLabels[item.source]}</p>
           <h3>{item.businessName}</h3>
         </div>
-        <span className={`presence-status presence-status--${item.status}`}>
-          {websiteStatusLabels[item.status]}
-        </span>
+        <div className="presence-status-group">
+          <span className={`presence-status presence-status--${item.status}`}>
+            {websiteStatusLabels[item.status]}
+          </span>
+          <span className={`presence-status presence-status--${websiteQualityTones[item.qualityStatus]}`}>
+            {websiteQualityLabels[item.qualityStatus]}
+          </span>
+        </div>
       </div>
 
       <dl className="presence-meta">
@@ -462,6 +511,15 @@ function WebsitePresenceCard({
 
       {errorLabel && <p className="presence-message presence-message--error">{errorLabel}</p>}
 
+      {item.qualityScore !== null && (
+        <WebsiteQualitySummary
+          score={item.qualityScore}
+          status={item.qualityStatus}
+          mobileStatus={item.mobileStatus}
+          checks={item.qualityChecks}
+        />
+      )}
+
       <div className="presence-action">
         <label className="presence-field">
           <span>URL do website</span>
@@ -475,11 +533,68 @@ function WebsitePresenceCard({
           />
         </label>
         <button className="button button--primary" type="button" onClick={() => void checkWebsite()} disabled={checking}>
-          {checking ? 'Verificando…' : item.checkedAt ? 'Verificar novamente' : 'Verificar site'}
+          {checking ? 'Diagnosticando…' : item.checkedAt ? 'Diagnosticar novamente' : 'Verificar e diagnosticar'}
         </button>
       </div>
       <p className="review-feedback" aria-live="polite">{feedback}</p>
     </article>
+  );
+}
+
+function WebsiteQualitySummary({
+  score,
+  status,
+  mobileStatus,
+  checks,
+}: {
+  score: number;
+  status: WebsiteQualityStatus;
+  mobileStatus: WebsiteMobileStatus;
+  checks: WebsiteQualityCheck[];
+}) {
+  const passedChecks = checks.filter((check) => check.status === 'passed').length;
+
+  return (
+    <section className="quality-summary" aria-label="Diagnóstico técnico do website">
+      <div className="quality-score">
+        <span>Qualidade técnica</span>
+        <strong>{score}</strong>
+        <small>de 100 pontos</small>
+      </div>
+      <div>
+        <dl className="quality-facts">
+          <div>
+            <dt>Classificação</dt>
+            <dd>{websiteQualityLabels[status]}</dd>
+          </div>
+          <div>
+            <dt>Experiência mobile</dt>
+            <dd>{websiteMobileLabels[mobileStatus]}</dd>
+          </div>
+        </dl>
+        <details className="quality-details">
+          <summary>
+            Ver {checks.length} critérios · {passedChecks} atendidos
+          </summary>
+          <ul className="quality-check-list">
+            {checks.map((check) => (
+              <li key={check.id}>
+                <span
+                  className={`quality-check-mark quality-check-mark--${check.status}`}
+                  aria-hidden="true"
+                >
+                  {websiteCheckMarks[check.status]}
+                </span>
+                <div>
+                  <strong>{check.label} · {check.points}/{check.maxPoints}</strong>
+                  <p>{check.message}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
+    </section>
   );
 }
 

@@ -8,7 +8,7 @@
 
 **Nome:** Earth
 
-**Versão:** 1.2
+**Versão:** 1.3
 
 **Direção:** natural, calma, humana, confiável e editorial.
 
@@ -124,6 +124,10 @@ Movimento usa 120 ms rápido, 200 ms base e
 - Cartões de presença digital: exibem negócio, origem da URL, estado textual,
   resposta HTTP, data e duração da checagem. O campo de URL e a única ação
   primária ficam em uma faixa inferior; falhas usam mensagem escrita além da cor.
+- Diagnóstico técnico: dentro do cartão de presença, usa superfície sutil e
+  organiza nota de 0 a 100, classificação textual, estado mobile e critérios
+  rastreáveis. Os critérios ficam em disclosure com alvo mínimo de 44 px; cada
+  item apresenta símbolo, texto, pontos e justificativa, nunca somente cor.
 
 ## Acessibilidade
 
