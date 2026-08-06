@@ -25,7 +25,7 @@ jobs:
           cache-dependency-path: backend/VitrineFlow.Api.csproj
       - run: dotnet restore
       - run: dotnet build --configuration Release --no-restore
-      - name: Run qualification tests
+      - name: Run backend tests
         working-directory: backend.Tests
         run: dotnet test --configuration Release
 

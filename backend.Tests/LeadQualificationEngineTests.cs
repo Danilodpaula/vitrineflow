@@ -138,6 +138,81 @@ public sealed class LeadQualificationEngineTests
         Assert.Equal("ignored_signal", ignored.Source);
     }
 
+    [Fact]
+    public void PersistedWebsiteSignalsOverridePresenceAndMobileClaims()
+    {
+        var input = BaseInput() with
+        {
+            HasOwnWebsite = false,
+            WebsiteWorksWellOnMobile = false
+        };
+        var signals = new WebsiteQualificationSignals(
+            "verified",
+            "ready",
+            "good",
+            new[]
+            {
+                new WebsiteQualityCheck(
+                    "response_time",
+                    "Tempo de resposta",
+                    "passed",
+                    10,
+                    10,
+                    "Resposta rápida.")
+            });
+
+        var result = WebsiteQualificationSignalPolicy.Apply(input, signals);
+
+        Assert.True(result.HasOwnWebsite);
+        Assert.True(result.WebsiteWorksWellOnMobile);
+        Assert.False(result.ProblemHasDemonstrableEvidence);
+    }
+
+    [Fact]
+    public void PersistedWebsiteIssuesBecomeDemonstrableQualificationEvidence()
+    {
+        var signals = new WebsiteQualificationSignals(
+            "verified",
+            "needs_attention",
+            "critical",
+            new[]
+            {
+                new WebsiteQualityCheck(
+                    "response_time",
+                    "Tempo de resposta",
+                    "failed",
+                    0,
+                    10,
+                    "Resposta lenta.")
+            });
+
+        var result = WebsiteQualificationSignalPolicy.Apply(BaseInput(), signals);
+
+        Assert.False(result.WebsiteWorksWellOnMobile);
+        Assert.True(result.WebsiteIsSlowOrHardToNavigate);
+        Assert.True(result.ProblemHasDemonstrableEvidence);
+    }
+
+    [Fact]
+    public void MissingVerifiedWebsiteSignalsPreservesSubmittedQualification()
+    {
+        var input = BaseInput() with
+        {
+            HasOwnWebsite = false,
+            WebsiteWorksWellOnMobile = false
+        };
+
+        var result = WebsiteQualificationSignalPolicy.Apply(
+            input,
+            new WebsiteQualificationSignals(
+                "unavailable",
+                "not_checked",
+                "not_checked",
+                Array.Empty<WebsiteQualityCheck>()));
+
+        Assert.Equal(input, result);
+    }
+
     [Theory]
     [InlineData("approved", "enter_preview_queue", true, false)]
     [InlineData("rejected", "archive", false, false)]

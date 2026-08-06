@@ -54,12 +54,15 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `GET /test-businesses`: lista empresas fictícias locais.
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
 - `GET /website-presence`: lista o estado mais recente da presença digital de
-  cada negócio, incluindo URL, origem, resposta HTTP, evidências e falha.
+  cada negócio, incluindo URL, origem, resposta HTTP, nota técnica, condição
+  mobile, critérios avaliados, evidências e falha.
 - `POST /businesses/{id}/website-checks`: verifica a URL informada no payload ou
-  reutiliza a URL importada. A checagem lê somente cabeçalhos, limita tempo e
-  redirecionamentos e bloqueia destinos locais, privados ou reservados.
+  reutiliza a URL importada. A checagem limita tempo, redirecionamentos e HTML a
+  256 KiB, além de bloquear destinos locais, privados ou reservados.
 - `POST /businesses/{id}/qualification`: avalia uma empresa fictícia e persiste
-  pontuação, evidências, decisão e auditoria.
+  pontuação, evidências, decisão e auditoria. A regra
+  `lead-qualification-v2` incorpora a última presença verificada, condição
+  mobile e problemas técnicos persistidos antes de calcular a nota.
 - `POST /businesses/{id}/qualification/review`: aprova, recusa ou adia a
   qualificação mais recente, exigindo motivo e registrando auditoria.
 - `GET /leads/qualification`: lista a avaliação persistida mais recente de cada empresa.
@@ -88,6 +91,9 @@ curl -X POST http://localhost:8080/businesses/ID_DO_NEGOCIO/website-checks \
   -d '{"websiteUrl":"https://example.com"}'
 ```
 
-Os estados persistidos são `pending`, `verified`, `failed` e `unavailable`.
-Falhas de validação, DNS, timeout, conexão, HTTP e segurança incluem um código e
-uma mensagem compreensíveis. Nenhum corpo de página é lido pela verificação.
+Os estados de presença persistidos são `pending`, `verified`, `failed` e
+`unavailable`. O diagnóstico usa `good`, `needs_attention`, `critical` ou
+`not_checked`, com nota de 0 a 100; o mobile usa `ready`, `needs_attention` ou
+`not_checked`. Falhas de validação, DNS, timeout, conexão, HTTP e segurança
+incluem código e mensagem compreensíveis. Apenas respostas HTML públicas 2xx
+são analisadas, sem executar scripts, seguir links ou baixar recursos da página.

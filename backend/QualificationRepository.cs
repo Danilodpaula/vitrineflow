@@ -3,7 +3,7 @@ using Npgsql;
 
 public static class QualificationRepository
 {
-    private const string RuleVersion = "lead-qualification-v1";
+    private const string RuleVersion = "lead-qualification-v2";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public sealed record ReviewQualificationRequest(string Decision, string Reason);
@@ -34,6 +34,12 @@ public static class QualificationRepository
             HumanReviewedQualification = false,
             HumanConfirmedCommercialChannel = false
         };
+        var websiteSignals = await FindWebsiteSignalsAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken);
+        canonicalInput = WebsiteQualificationSignalPolicy.Apply(canonicalInput, websiteSignals);
         var result = LeadQualificationEngine.Evaluate(canonicalInput) with
         {
             City = business.Value.City,
@@ -117,6 +123,41 @@ public static class QualificationRepository
 
         await transaction.CommitAsync(cancellationToken);
         return Results.Ok(result);
+    }
+
+    private static async Task<WebsiteQualificationSignals?> FindWebsiteSignalsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid businessId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT status, mobile_status, quality_status, quality_checks::text
+            FROM website_checks
+            WHERE business_id = @businessId
+            ORDER BY checked_at DESC, id DESC
+            LIMIT 1;
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("businessId", businessId);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        var checks = JsonSerializer.Deserialize<List<WebsiteQualityCheck>>(
+                reader.GetString(3),
+                JsonOptions)
+            ?? new List<WebsiteQualityCheck>();
+        return new WebsiteQualificationSignals(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            checks);
     }
 
     public static async Task<IResult> ListLatestAsync(

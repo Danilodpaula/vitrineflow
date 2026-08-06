@@ -2,9 +2,9 @@
 
 Infraestrutura local e futura preparação de deploy do VitrineFlow.
 
-## Ambiente local planejado
+## Ambiente local disponível
 
-O Docker Compose deverá iniciar:
+O Docker Compose inicia:
 
 - PostgreSQL;
 - ASP.NET Core API;
@@ -32,6 +32,11 @@ As portas poderão ser alteradas por variáveis de ambiente.
 - Produção utilizará HTTPS, backups e credenciais separadas.
 - Previews terão domínio ou rota separados do painel administrativo.
 
-## Próxima etapa
+## Operação atual
 
-Criar `docker-compose.yml`, health checks e instruções de inicialização. Esta pasta ainda contém somente a decisão arquitetural.
+O `docker-compose.yml` da raiz contém health checks, volumes persistentes e a
+rede privada `vitrineflow-network`. As instruções de configuração, inicialização
+e validação ficam no `README.md` principal.
+
+A próxima etapa de infraestrutura é preparar um ambiente de homologação com
+HTTPS, backups e credenciais separadas, somente depois da validação local do MVP.

@@ -83,3 +83,71 @@ public sealed class WebsitePresencePolicyTests
         Assert.Equal(expected, WebsitePresencePolicy.StatusForHttpCode(statusCode));
     }
 }
+
+public sealed class WebsiteQualityPolicyTests
+{
+    [Fact]
+    public void Assess_ReturnsGoodScoreForCompleteResponsiveDocument()
+    {
+        const string html = """
+            <!doctype html>
+            <html lang="pt-BR">
+              <head>
+                <title>Empresa de exemplo</title>
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <meta name="description" content="Serviços locais de exemplo.">
+              </head>
+              <body><main><h1>Empresa de exemplo</h1></main></body>
+            </html>
+            """;
+
+        var result = WebsiteQualityPolicy.Assess(
+            new Uri("https://example.com/"),
+            html,
+            durationMs: 900);
+
+        Assert.Equal("good", result.Status);
+        Assert.Equal(100, result.Score);
+        Assert.Equal("ready", result.MobileStatus);
+        Assert.All(result.Checks, check => Assert.Equal("passed", check.Status));
+    }
+
+    [Fact]
+    public void Assess_ExplainsCriticalScoreWithoutMobileOrSemanticSignals()
+    {
+        const string html = "<html><body><p>Conteúdo sem estrutura.</p></body></html>";
+
+        var result = WebsiteQualityPolicy.Assess(
+            new Uri("http://example.com/"),
+            html,
+            durationMs: 6000);
+
+        Assert.Equal("critical", result.Status);
+        Assert.Equal(10, result.Score);
+        Assert.Equal("needs_attention", result.MobileStatus);
+        Assert.Contains(
+            result.Checks,
+            check => check.Id == "responsive_viewport" && check.Status == "failed");
+        Assert.Contains(
+            result.Checks,
+            check => check.Id == "secure_transport" && check.Status == "failed");
+    }
+
+    [Theory]
+    [InlineData("text/html")]
+    [InlineData("TEXT/HTML")]
+    [InlineData("application/xhtml+xml")]
+    public void IsHtmlMediaType_AcceptsSupportedHtmlTypes(string mediaType)
+    {
+        Assert.True(WebsiteQualityPolicy.IsHtmlMediaType(mediaType));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("application/json")]
+    [InlineData("text/plain")]
+    public void IsHtmlMediaType_RejectsUnsupportedTypes(string? mediaType)
+    {
+        Assert.False(WebsiteQualityPolicy.IsHtmlMediaType(mediaType));
+    }
+}

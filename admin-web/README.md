@@ -23,6 +23,8 @@ Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou
 
 - Mobile-first, mesmo sendo um painel interno.
 - Evidências sempre visíveis ao lado das pontuações.
+- Diagnósticos de website mostram nota, classificação textual, estado mobile e
+  justificativa por critério, sem depender somente de cor.
 - Ações críticas com confirmação.
 - Aprovar, recusar e adiar devem registrar usuário, data e motivo.
 - O painel executa essas três decisões pela API, exige motivo e atualiza a fila
