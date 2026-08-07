@@ -89,7 +89,8 @@ Antes de iniciar, substitua no `.env` pelo menos:
 
 - `POSTGRES_PASSWORD`;
 - `N8N_ENCRYPTION_KEY`;
-- `PREVIEW_SIGNING_KEY`.
+- `PREVIEW_SIGNING_KEY`;
+- `ADMIN_PASSWORD`, com pelo menos 16 caracteres e diferente do valor de exemplo.
 
 Use somente credenciais locais. O arquivo `.env` está ignorado pelo Git.
 
@@ -144,18 +145,26 @@ Resposta esperada do banco:
 }
 ```
 
-O painel administrativo exibe `API conectada` quando consegue acessar o backend.
+Abra o painel administrativo e entre com `ADMIN_USERNAME` (por padrão,
+`danilo`) e a senha definida em `ADMIN_PASSWORD`. Sem uma senha forte
+configurada, o backend falha fechado e o painel apresenta a instrução de setup.
+Depois do login, o painel exibe `API conectada` quando consegue acessar o
+backend.
 
-Migrações aplicadas:
+As rotas de leitura e ação do painel exigem a sessão por cookie e as mutações
+também exigem o token contra CSRF. Rotas próprias do n8n continuam separadas e
+usam `VITRINEFLOW_AUTOMATION_API_KEY`; health checks e previews por token
+permanecem públicos. Trocar `ADMIN_PASSWORD` invalida as sessões existentes.
 
-```bash
-curl http://localhost:8080/database/migrations
-```
+Uma chamada direta a rotas administrativas como
+`GET /database/migrations` ou `GET /leads/qualification`, sem o cookie da
+sessão, deve retornar `401`. Essa é a resposta segura esperada.
 
 Cadastro de empresa fictícia:
 
 ```bash
 curl -X POST http://localhost:8080/test-businesses \
+  -H "X-VitrineFlow-Automation-Key: $VITRINEFLOW_AUTOMATION_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "displayName": "Empresa Ficticia de Teste",
@@ -217,10 +226,12 @@ Reiniciar:
 docker compose up -d
 ```
 
-Os dados do PostgreSQL e do n8n permanecem nos volumes nomeados:
+Os dados do PostgreSQL, do n8n e as chaves criptográficas da sessão
+administrativa permanecem nos volumes nomeados:
 
 - `vitrineflow_postgres_data`;
-- `vitrineflow_n8n_data`.
+- `vitrineflow_n8n_data`;
+- `vitrineflow_backend_data_protection`.
 
 Para validar a persistência do PostgreSQL, crie um registro de teste, reinicie os containers e consulte novamente:
 
@@ -266,6 +277,7 @@ Nunca envie para o Git:
 - arquivos `.env`;
 - tokens e chaves de API;
 - senhas de banco;
+- senha administrativa;
 - credenciais do WhatsApp, ClickUp, n8n ou provedores de busca;
 - dados reais de prospects ou clientes.
 

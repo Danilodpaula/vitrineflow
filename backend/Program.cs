@@ -1,3 +1,9 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -6,15 +12,114 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<WebsiteProbe>();
 builder.Services.AddHostedService<DataRetentionWorker>();
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "VitrineFlow.Admin.Session";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromHours(
+            AdminCredentialPolicy.GetSessionHours(builder.Configuration));
+        options.SlidingExpiration = true;
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            if (!AdminCredentialPolicy.IsPrincipalCurrent(
+                    context.Principal!,
+                    builder.Configuration))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(
+                    CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-VitrineFlow-CSRF";
+    options.Cookie.Name = "VitrineFlow.Admin.Csrf";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("admin-login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 5,
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(5)
+            }));
+});
+
+var dataProtectionKeysPath = builder.Configuration["AdminAuth:DataProtectionKeysPath"];
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    builder.Services
+        .AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+}
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
-        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
+        policy
+            .WithOrigins(AdminCredentialPolicy.GetAllowedOrigin(builder.Configuration))
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials());
 });
 
 var app = builder.Build();
 
 app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.Pragma = "no-cache";
+    }
+
+    var skipped = context.GetEndpoint()?.Metadata.GetMetadata<SkipAdminAntiforgeryMetadata>() is not null;
+    if (AdminAntiforgeryPolicy.RequiresValidation(context.Request.Method, skipped))
+    {
+        try
+        {
+            await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new ApiError(
+                "invalid_csrf_token",
+                "The request could not be verified.",
+                new[] { "Refresh the session and try again." }));
+            return;
+        }
+    }
+
+    await next();
+});
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -37,6 +142,23 @@ app.MapGet("/", () => Results.Ok(new
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
+app.MapGet("/auth/session", AdminAuthenticationEndpoints.GetSession)
+    .AllowAnonymous()
+    .WithTags("Admin authentication")
+    .WithSummary("Returns the current admin session and a request verification token.");
+
+app.MapPost("/auth/login", AdminAuthenticationEndpoints.LoginAsync)
+    .AllowAnonymous()
+    .RequireRateLimiting("admin-login")
+    .WithTags("Admin authentication")
+    .WithSummary("Starts the single-admin session after credential verification.");
+
+app.MapPost("/auth/logout", async (HttpContext context) =>
+        await AdminAuthenticationEndpoints.LogoutAsync(context))
+    .RequireAuthorization()
+    .WithTags("Admin authentication")
+    .WithSummary("Ends the current admin session.");
+
 app.MapPost("/database/migrations/apply", async (IConfiguration configuration, CancellationToken cancellationToken) =>
     {
         try
@@ -52,6 +174,7 @@ app.MapPost("/database/migrations/apply", async (IConfiguration configuration, C
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     })
+    .RequireAuthorization()
     .WithTags("Database")
     .WithSummary("Applies pending database migrations.");
 
@@ -70,6 +193,7 @@ app.MapGet("/database/migrations", async (IConfiguration configuration, Cancella
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     })
+    .RequireAuthorization()
     .WithTags("Database")
     .WithSummary("Lists applied database migrations.");
 
@@ -81,6 +205,7 @@ app.MapPost("/test-businesses", async (
     AutomationAuthorization.IsAuthorized(httpRequest, configuration)
         ? await BusinessRepository.CreateTestBusinessAsync(configuration, request, cancellationToken)
         : Results.Unauthorized())
+    .WithMetadata(new SkipAdminAntiforgeryMetadata())
     .WithTags("Test businesses")
     .WithSummary("Creates a fictitious local business with a mandatory source and obtained date.");
 
@@ -92,35 +217,48 @@ app.MapPost("/businesses/import", async (
     AutomationAuthorization.IsAuthorized(httpRequest, configuration)
         ? await BusinessRepository.CreateTestBusinessAsync(configuration, request, cancellationToken)
         : Results.Unauthorized())
+    .WithMetadata(new SkipAdminAntiforgeryMetadata())
     .WithTags("Controlled imports")
     .WithSummary("Imports a fictitious business from an explicitly allowed local source type.");
 
 app.MapGet("/test-businesses", BusinessRepository.ListTestBusinessesAsync)
+    .RequireAuthorization()
     .WithTags("Test businesses")
     .WithSummary("Lists fictitious local businesses.");
 
 app.MapGet("/test-businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync)
+    .RequireAuthorization()
     .WithTags("Test businesses")
     .WithSummary("Gets a fictitious local business by id.");
 
 app.MapGet("/website-presence", WebsitePresenceRepository.ListAsync)
+    .RequireAuthorization()
     .WithTags("Website presence")
     .WithSummary("Lists the latest persisted website presence state for each fictitious business.");
 
 app.MapPost("/businesses/{businessId:guid}/website-checks", WebsitePresenceRepository.CheckAsync)
+    .RequireAuthorization()
     .WithTags("Website presence")
     .WithSummary("Performs a lightweight and SSRF-safe website availability check and stores the evidence.");
 
 app.MapGet("/leads/qualification", QualificationRepository.ListLatestAsync)
+    .RequireAuthorization()
     .WithTags("Lead qualification")
     .WithSummary("Lists leads scored by investment capacity, digital need and sales ease.");
 
-app.MapGet("/preview-queue", QualificationRepository.ListPreviewQueueAsync)
+app.MapGet("/preview-queue", async (
+        HttpContext context,
+        IConfiguration configuration,
+        CancellationToken cancellationToken) =>
+    AdminAuthenticationEndpoints.IsAdminOrAutomationAuthorized(context, configuration)
+        ? await QualificationRepository.ListPreviewQueueAsync(configuration, cancellationToken)
+        : Results.Unauthorized())
     .WithTags("Lead qualification")
     .WithSummary("Lists only leads qualified and manually reviewed for preview generation.");
 
 app.MapPost("/leads/qualification/evaluate", (LeadQualificationInput input) =>
     Results.Ok(LeadQualificationEngine.Evaluate(input)))
+    .RequireAuthorization()
     .WithTags("Lead qualification")
     .WithSummary("Evaluates a lead using observable business signals and manual confirmations.");
 
@@ -133,14 +271,17 @@ app.MapPost("/businesses/{businessId:guid}/qualification", async (
     AutomationAuthorization.IsAuthorized(httpRequest, configuration)
         ? await QualificationRepository.EvaluateAndStoreAsync(configuration, businessId, input, cancellationToken)
         : Results.Unauthorized())
+    .WithMetadata(new SkipAdminAntiforgeryMetadata())
     .WithTags("Lead qualification")
     .WithSummary("Evaluates a fictitious business and persists the score, evidence and audit record.");
 
 app.MapPost("/businesses/{businessId:guid}/qualification/review", QualificationRepository.ReviewAsync)
+    .RequireAuthorization()
     .WithTags("Lead qualification")
     .WithSummary("Approves, rejects or defers the latest persisted qualification with an audit record.");
 
 app.MapPost("/businesses/{businessId:guid}/previews", PreviewRepository.CreateAsync)
+    .RequireAuthorization()
     .WithTags("Private previews")
     .WithSummary("Creates an expiring private preview for the latest approved qualification.");
 
@@ -149,26 +290,43 @@ app.MapGet("/previews/{token}", PreviewRepository.GetByTokenAsync)
     .WithSummary("Returns non-sensitive content for a valid private preview token.");
 
 app.MapGet("/contact-operations", ContactOperationsRepository.ListAsync)
+    .RequireAuthorization()
     .WithTags("Contact operations")
     .WithSummary("Lists contact history and operational suppression entries.");
 
 app.MapPost("/businesses/{businessId:guid}/contacts", ContactOperationsRepository.RecordAsync)
+    .RequireAuthorization()
     .WithTags("Contact operations")
     .WithSummary("Records a contact event without sending any external message.");
 
 app.MapPost("/businesses/{businessId:guid}/block", ContactOperationsRepository.BlockAsync)
+    .RequireAuthorization()
     .WithTags("Contact operations")
     .WithSummary("Stops new actions and stores a minimal suppression hash.");
 
 app.MapGet("/human-decisions", HumanDecisionRepository.ListAsync)
+    .RequireAuthorization()
     .WithTags("Human decisions")
     .WithSummary("Lists persisted human decisions for every critical operational action.");
 
 app.MapPost("/businesses/{businessId:guid}/human-decisions/{actionType}", HumanDecisionRepository.RecordAsync)
+    .RequireAuthorization()
     .WithTags("Human decisions")
     .WithSummary("Persists an append-only approval, rejection or deferral with a required reason.");
 
-app.MapGet("/businesses/{businessId:guid}/action-gates/{actionType}", HumanDecisionRepository.GetGateAsync)
+app.MapGet("/businesses/{businessId:guid}/action-gates/{actionType}", async (
+        HttpContext context,
+        IConfiguration configuration,
+        Guid businessId,
+        string actionType,
+        CancellationToken cancellationToken) =>
+    AdminAuthenticationEndpoints.IsAdminOrAutomationAuthorized(context, configuration)
+        ? await HumanDecisionRepository.GetGateAsync(
+            configuration,
+            businessId,
+            actionType,
+            cancellationToken)
+        : Results.Unauthorized())
     .WithTags("Human decisions")
     .WithSummary("Checks whether the latest persisted decision authorizes a critical action.");
 
@@ -183,6 +341,7 @@ app.MapPost("/data-retention/run", async (
             "local-api",
             cancellationToken))
         : Results.Unauthorized())
+    .WithMetadata(new SkipAdminAntiforgeryMetadata())
     .WithTags("Data retention")
     .WithSummary("Runs the documented data-retention policy immediately.");
 

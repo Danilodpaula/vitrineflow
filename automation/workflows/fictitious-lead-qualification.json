@@ -77,6 +77,15 @@
     {
       "parameters": {
         "url": "http://backend:8080/preview-queue",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-VitrineFlow-Automation-Key",
+              "value": "={{ $env.VITRINEFLOW_AUTOMATION_API_KEY }}"
+            }
+          ]
+        },
         "options": {}
       },
       "id": "read-preview-queue",
