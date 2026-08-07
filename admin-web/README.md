@@ -2,6 +2,31 @@
 
 Painel interno do VitrineFlow, desenvolvido com React, TypeScript e Vite.
 
+## Arquitetura
+
+O frontend é organizado por features:
+
+- `src/app`: composição da aplicação e providers;
+- `src/features/auth`: sessão e acesso administrativo;
+- `src/features/dashboard`: shell persistente, contexto de dados e visão geral;
+- `src/features/contact-operations`: histórico e bloqueios;
+- `src/features/human-decisions`: gates de aprovação;
+- `src/features/qualification`: leitura e revisão de oportunidades;
+- `src/features/sources`: descoberta por fontes permitidas;
+- `src/features/website-presence`: checagem e diagnóstico técnico;
+- `src/shared`: API e elementos reutilizáveis sem regra de negócio.
+
+`src/main.tsx` apenas inicializa React. Cores e fundamentos visuais são definidos
+em `src/earth-tokens.css`; o shell técnico do dashboard fica junto da feature em
+`src/features/dashboard/dashboard.css`. A especificação canônica está em
+`../design.md`.
+
+As áreas funcionais possuem páginas e URLs próprias: `/overview`, `/sources`,
+`/approvals`, `/relationships`, `/presence` e `/opportunities`. A sessão, o
+cliente de API e os dados operacionais ficam acima das rotas para não serem
+reinicializados durante a navegação. O Nginx entrega `index.html` como fallback
+em acessos diretos.
+
 ## Usuário
 
 Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou múltiplos perfis.
