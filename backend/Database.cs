@@ -707,6 +707,9 @@ public static class BusinessRepository
                             error_code = NULL,
                             error_message = NULL,
                             evidence = '{}'::jsonb,
+                            quality_status = 'not_checked',
+                            quality_score = NULL,
+                            quality_checks = '[]'::jsonb,
                             duration_ms = NULL
                         WHERE id = (
                             SELECT id

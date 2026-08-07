@@ -45,7 +45,7 @@ vitrineflow/
 | Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
 | Importação controlada | http://localhost:8080/swagger | `POST /businesses/import` com fonte fictícia ou validada |
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
-| Presença digital | http://localhost:8080/website-presence | Status e evidências das checagens de website |
+| Presença digital | http://localhost:8080/website-presence | Disponibilidade, nota técnica e evidências das checagens de website |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
 | Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
 | n8n | http://localhost:5678 | Automações |
@@ -170,6 +170,12 @@ Reenviar o mesmo `sourceType` + `externalId`, ou a mesma identidade normalizada
 de nome, segmento e localidade, atualiza o registro existente. Uma divergência
 incompatível para o mesmo identificador retorna `409 business_import_conflict`
 e fica registrada na auditoria.
+
+A checagem de website lê no máximo 256 KiB de uma resposta HTML pública e
+registra nota técnica de 0 a 100, condição mobile e evidências básicas de HTTPS,
+estrutura, título, descrição, idioma, semântica e tempo de resposta. Destinos
+locais, privados ou reservados continuam bloqueados. A qualificação persistida
+reutiliza esses sinais automáticos antes de calcular a pontuação.
 
 n8n:
 
