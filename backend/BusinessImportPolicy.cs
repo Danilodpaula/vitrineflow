@@ -14,6 +14,7 @@ public sealed record NormalizedBusinessImport(
     string? WebsiteUrl,
     string SourceType,
     string? ExternalId,
+    bool IsFictitious,
     string NormalizedName,
     string NormalizedSegment,
     string NormalizedCity,
@@ -33,8 +34,12 @@ public static class BusinessImportPolicy
             ? FictitiousDataset
             : sourceType.Trim().ToLowerInvariant();
 
-    public static string ConfidenceFor(string sourceType) =>
-        sourceType == ManualValidated ? "manually_validated" : "fictitious_dataset";
+    public static string ConfidenceFor(string sourceType) => sourceType switch
+    {
+        ManualValidated => "manually_validated",
+        RealSourcePolicy.CnpjOpenData => "official_open_data",
+        _ => "fictitious_dataset"
+    };
 
     public static NormalizedBusinessImport Normalize(CreateTestBusinessRequest request)
     {
@@ -55,7 +60,10 @@ public static class BusinessImportPolicy
             NormalizeOptionalText(request.SourceUrl),
             NormalizeOptionalText(request.WebsiteUrl),
             sourceType,
-            NormalizeOptionalKey(request.ExternalId),
+            sourceType == RealSourcePolicy.CnpjOpenData
+                ? RealSourcePolicy.NormalizeCnpj(request.ExternalId)
+                : NormalizeOptionalKey(request.ExternalId),
+            request.IsFictitious,
             NormalizeIdentityKey(displayName),
             NormalizeIdentityKey(segment),
             NormalizeIdentityKey(city),
@@ -97,7 +105,9 @@ public static class BusinessImportPolicy
         return builder.ToString();
     }
 
-    public static IReadOnlyList<string> Validate(CreateTestBusinessRequest request)
+    public static IReadOnlyList<string> Validate(
+        CreateTestBusinessRequest request,
+        bool allowOfficialRealSource = false)
     {
         var errors = new List<string>();
 
@@ -117,15 +127,22 @@ public static class BusinessImportPolicy
         }
 
         var sourceType = NormalizeSourceType(request.SourceType);
-        if (!AllowedSourceTypes.Contains(sourceType))
+        var allowedSource = AllowedSourceTypes.Contains(sourceType)
+            || (allowOfficialRealSource && sourceType == RealSourcePolicy.CnpjOpenData);
+        if (!allowedSource)
         {
             errors.Add(
-                $"sourceType must be {FictitiousDataset} or {ManualValidated}; real sources require an explicit future allowlist.");
+                $"sourceType must be {FictitiousDataset} or {ManualValidated}; official real sources require their dedicated allowlisted endpoint.");
         }
 
-        if (!request.IsFictitious)
+        if (!request.IsFictitious
+            && !(allowOfficialRealSource && sourceType == RealSourcePolicy.CnpjOpenData))
         {
-            errors.Add("Only fictitious or manually validated local records are enabled in this controlled import.");
+            errors.Add("Real records are accepted only through a dedicated official-source endpoint.");
+        }
+        else if (request.IsFictitious && sourceType == RealSourcePolicy.CnpjOpenData)
+        {
+            errors.Add("CNPJ open-data records cannot be marked as fictitious.");
         }
 
         if (!string.IsNullOrWhiteSpace(request.SourceUrl)

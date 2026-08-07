@@ -39,6 +39,8 @@ Responsável por:
 - histórico de contatos e bloqueio transversal dos fluxos operacionais;
 - decisões humanas append-only e gates para ações críticas;
 - API consumida pelo painel e pelas automações.
+- adapters isolados e fail-closed para CNPJ aberto, OpenStreetMap e busca
+  licenciada, sem espalhar contratos externos pelo domínio.
 
 Tecnologia inicial: ASP.NET Core Web API com arquitetura modular. Não será dividido em microsserviços no MVP.
 
@@ -89,6 +91,10 @@ O n8n será responsável por:
 - acionamento ou monitoramento da retenção quando necessário;
 - lembretes e aprovações futuras;
 - integração comercial após autorização.
+
+O ETL de CNPJ filtra o snapshot oficial antes de chamar a API e nunca envia
+arquivos de sócios. OpenStreetMap e busca licenciada são consultas humanas pelo
+painel, retornam candidatos transitórios e não substituem a confirmação oficial.
 
 A lógica central e as decisões de segurança permanecerão no backend. O worker do
 backend aplica a expiração de leads e previews; o n8n não substituirá essas

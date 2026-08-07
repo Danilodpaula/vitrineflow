@@ -44,6 +44,7 @@ vitrineflow/
 | Migrações | http://localhost:8080/database/migrations | Migrações aplicadas |
 | Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
 | Importação controlada | http://localhost:8080/swagger | `POST /businesses/import` com fonte fictícia ou validada |
+| Fontes reais | http://localhost:8080/swagger | CNPJ oficial, OpenStreetMap e busca licenciada, desativados por padrão |
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
 | Presença digital | http://localhost:8080/website-presence | Disponibilidade, nota técnica e evidências das checagens de website |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
@@ -93,6 +94,11 @@ Antes de iniciar, substitua no `.env` pelo menos:
 - `ADMIN_PASSWORD`, com pelo menos 16 caracteres e diferente do valor de exemplo.
 
 Use somente credenciais locais. O arquivo `.env` está ignorado pelo Git.
+
+Fontes reais começam com `REAL_SOURCES_ENABLED=false`. Antes de habilitar,
+configure um e-mail operacional para identificar consultas ao OpenStreetMap e,
+se houver contrato com o provedor, a chave da busca licenciada. O procedimento
+completo está em [`docs/real-sources.md`](docs/real-sources.md).
 
 Valide a configuração efetiva do Compose sem imprimir variáveis resolvidas:
 
@@ -155,6 +161,11 @@ As rotas de leitura e ação do painel exigem a sessão por cookie e as mutaçõ
 também exigem o token contra CSRF. Rotas próprias do n8n continuam separadas e
 usam `VITRINEFLOW_AUTOMATION_API_KEY`; health checks e previews por token
 permanecem públicos. Trocar `ADMIN_PASSWORD` invalida as sessões existentes.
+
+Quando habilitada, a seção **Fontes permitidas** do painel faz consultas
+pontuais ao OpenStreetMap e à busca licenciada. Os resultados são candidatos
+para revisão, não são associados automaticamente e não liberam qualquer ação
+comercial.
 
 Uma chamada direta a rotas administrativas como
 `GET /database/migrations` ou `GET /leads/qualification`, sem o cookie da

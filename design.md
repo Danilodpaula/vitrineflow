@@ -112,6 +112,11 @@ Movimento usa 120 ms rápido, 200 ms base e
   passa para uma coluna. Campos de usuário e senha seguem os controles canônicos,
   erros usam texto em `aria-live` e o estado sem configuração oferece orientação
   operacional sem exibir ou persistir credenciais.
+- Descoberta de fontes: apresenta o estado de CNPJ aberto, OpenStreetMap e busca
+  licenciada em três cartões textuais; quando habilitada, usa um único formulário
+  de identidade empresarial e resultados em duas colunas no desktop, reduzidos a
+  uma coluna até 780 px. Resultados externos sempre mostram a fonte, abrem em nova
+  aba e informam que exigem confirmação humana antes de qualquer persistência.
 - Campos: mínimo 46 px, raio 12 px, borda Earth 400; focus usa Accent e halo
   `0 0 0 3px rgb(130 173 118 / 0.32)`.
 - Chips: mínimo 32 px, fundo Accent Soft, borda Leaf 200 e raio pill.

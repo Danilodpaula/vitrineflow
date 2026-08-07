@@ -85,6 +85,12 @@ services:
       AdminAuth__Password: ${ADMIN_PASSWORD:-}
       AdminAuth__SessionHours: ${ADMIN_SESSION_HOURS:-8}
       AdminAuth__AllowedOrigin: ${ADMIN_ALLOWED_ORIGIN:-http://localhost:5173}
+      RealSources__Enabled: ${REAL_SOURCES_ENABLED:-false}
+      RealSources__ContactEmail: ${REAL_SOURCES_CONTACT_EMAIL:-}
+      RealSources__OpenStreetMapEndpoint: ${OPENSTREETMAP_ENDPOINT:-https://nominatim.openstreetmap.org/search}
+      Search__Provider: ${SEARCH_PROVIDER:-}
+      Search__Endpoint: ${SEARCH_PROVIDER_ENDPOINT:-https://api.search.brave.com/res/v1/web/search}
+      Search__ApiKey: ${SEARCH_PROVIDER_API_KEY:-}
       TZ: ${APP_TIMEZONE:-America/Manaus}
     ports:
       - "${API_PORT:-8080}:8080"

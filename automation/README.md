@@ -55,3 +55,17 @@ automation/
 ```
 
 Todo workflow exportado deve continuar sem credenciais e sem dados reais.
+
+## ETL de fontes reais
+
+Fontes reais continuam fora do workflow fictício. O processo de CNPJ deve ler
+um snapshot mensal oficial fora do n8n, descartar arquivos de sócios, filtrar
+situação ativa, município e CNAEs aprovados e enviar apenas o contrato mínimo
+para `POST /sources/cnpj/import`. A rota exige
+`X-VitrineFlow-Automation-Key`, valida a origem oficial e permanece desligada
+enquanto `REAL_SOURCES_ENABLED=false`.
+
+OpenStreetMap não pode ser usado por workflow periódico ou varredura em massa.
+A busca licenciada e o Nominatim são acionados somente pelo painel, com
+confirmação humana e sem persistência automática. Consulte
+[`docs/real-sources.md`](../docs/real-sources.md).
