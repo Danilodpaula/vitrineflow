@@ -304,6 +304,17 @@ Use `.env.example` apenas como referência e mantenha as credenciais reais fora 
 
 A arquitetura completa está em [`docs/architecture.md`](docs/architecture.md).
 
+## Homologação
+
+Há um perfil separado em `docker-compose.homologation.yml`. Ele não é iniciado
+pelo Compose local e não publica o banco, a API, o n8n ou os frontends
+diretamente: somente o gateway HTTPS usa portas do host. Não reutilize o `.env`
+local nem seus segredos nesse ambiente.
+
+Para preparar um servidor, copie `.env.homologation.example`, gere credenciais
+exclusivas e execute o preflight. DNS, backup, restore e critérios de aceite
+estão em [`docs/homologation.md`](docs/homologation.md).
+
 ## Uso
 
 Projeto privado e de uso interno. Não é uma plataforma SaaS e não possui cadastro público de usuários no MVP.

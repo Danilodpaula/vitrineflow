@@ -1,6 +1,6 @@
 # Infrastructure
 
-Infraestrutura local e futura preparação de deploy do VitrineFlow.
+Infraestrutura local e perfil isolado de homologação do VitrineFlow.
 
 ## Ambiente local disponível
 
@@ -29,7 +29,8 @@ As portas poderão ser alteradas por variáveis de ambiente.
 - Volumes e dados locais não serão versionados.
 - Nenhuma senha será escrita diretamente no Docker Compose.
 - Serviços internos não serão expostos publicamente sem necessidade.
-- Produção utilizará HTTPS, backups e credenciais separadas.
+- Homologação utiliza HTTPS automático, backups verificáveis e credenciais
+  separadas por componente.
 - Previews terão domínio ou rota separados do painel administrativo.
 
 ## Operação atual
@@ -38,5 +39,12 @@ O `docker-compose.yml` da raiz contém health checks, volumes persistentes e a
 rede privada `vitrineflow-network`. As instruções de configuração, inicialização
 e validação ficam no `README.md` principal.
 
-A próxima etapa de infraestrutura é preparar um ambiente de homologação com
-HTTPS, backups e credenciais separadas, somente depois da validação local do MVP.
+## Homologação preparada
+
+O arquivo `docker-compose.homologation.yml` publica somente o gateway Caddy nas
+portas 80/443. Backend, PostgreSQL, n8n, painel e preview permanecem nas redes
+Docker. Backend e n8n usam bancos, usuários e senhas diferentes; segredos são
+montados por arquivo e não aparecem no Compose renderizado.
+
+O runbook completo, incluindo DNS, preflight, backup, teste de restore e
+recuperação de desastre, está em [`../docs/homologation.md`](../docs/homologation.md).

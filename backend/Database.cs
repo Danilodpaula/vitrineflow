@@ -49,6 +49,22 @@ public static class DatabaseConnection
 {
     public static string GetConnectionString(IConfiguration configuration)
     {
+        var password = configuration["Database:Password"];
+        if (!string.IsNullOrWhiteSpace(password))
+        {
+            return new NpgsqlConnectionStringBuilder
+            {
+                Host = configuration["Database:Host"] ?? "postgres",
+                Port = configuration.GetValue("Database:Port", 5432),
+                Database = configuration["Database:Name"] ?? "vitrineflow",
+                Username = configuration["Database:Username"] ?? "vitrineflow_app",
+                Password = password,
+                Pooling = true,
+                Timeout = 15,
+                CommandTimeout = 30
+            }.ConnectionString;
+        }
+
         var connectionString = configuration.GetConnectionString("DefaultConnection");
 
         if (string.IsNullOrWhiteSpace(connectionString))

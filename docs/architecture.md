@@ -131,6 +131,13 @@ O ambiente local será orquestrado com Docker Compose, inicialmente contendo:
 
 Produção será definida somente depois da validação local.
 
+O perfil de homologação mantém esse limite: apenas o Caddy recebe tráfego do
+host nas portas 80/443 e termina TLS. Painel, preview e n8n usam hosts distintos;
+backend e n8n recebem credenciais de bancos diferentes por arquivos de segredo.
+PostgreSQL fica somente na rede interna de dados. Os volumes de certificados,
+proteção de dados e estado do n8n integram o conjunto de backup porque contêm
+material criptográfico necessário para uma restauração funcional.
+
 ## Fluxo principal
 
 1. O n8n importa empresas de fontes permitidas.

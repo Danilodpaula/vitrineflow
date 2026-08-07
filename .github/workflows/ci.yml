@@ -69,3 +69,40 @@ jobs:
       - run: npm test
       - name: Build preview image
         run: docker build --tag vitrineflow-preview-web:test .
+
+  homologation-config:
+    name: Homologation config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate Compose model
+        run: docker compose --env-file .env.homologation.example -f docker-compose.homologation.yml config --quiet
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm \
+            -e ADMIN_HOST=admin.homolog.example.com \
+            -e PREVIEW_HOST=preview.homolog.example.com \
+            -e N8N_HOST=n8n.homolog.example.com \
+            -e CADDY_ACME_EMAIL=operator@example.com \
+            -v "$PWD/infrastructure/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.11.4-alpine \
+            caddy validate --config /etc/caddy/Caddyfile
+      - name: Validate PostgreSQL initializer
+        run: sh -n infrastructure/postgres/init-homologation.sh
+      - name: Parse PowerShell runbooks
+        shell: pwsh
+        run: |
+          $errors = @()
+          Get-ChildItem infrastructure/scripts/*.ps1 | ForEach-Object {
+            $tokens = $null
+            $parseErrors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+              $_.FullName,
+              [ref]$tokens,
+              [ref]$parseErrors)
+            $errors += $parseErrors
+          }
+          if ($errors.Count -gt 0) {
+            $errors | Format-List
+            exit 1
+          }

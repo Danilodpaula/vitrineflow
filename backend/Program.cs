@@ -3,10 +3,27 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var secretsDirectory = builder.Configuration["Configuration:SecretsDirectory"]
+    ?? "/run/secrets";
+builder.Configuration.AddKeyPerFile(secretsDirectory, optional: true);
+
+var homologationErrors = HomologationPolicy.Validate(
+    builder.Configuration,
+    builder.Environment.EnvironmentName);
+if (homologationErrors.Count > 0)
+{
+    throw new InvalidOperationException(
+        $"Homologation configuration is unsafe: {string.Join(" ", homologationErrors)}");
+}
+
+var requireHttps = builder.Configuration.GetValue("AdminAuth:RequireHttps", false);
+var trustForwardedHeaders = builder.Configuration.GetValue("Proxy:TrustForwardedHeaders", false);
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -24,7 +41,9 @@ builder.Services
         options.Cookie.Name = "VitrineFlow.Admin.Session";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SecurePolicy = requireHttps
+            ? CookieSecurePolicy.Always
+            : CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(
             AdminCredentialPolicy.GetSessionHours(builder.Configuration));
         options.SlidingExpiration = true;
@@ -57,8 +76,21 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.Name = "VitrineFlow.Admin.Csrf";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Strict;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.Cookie.SecurePolicy = requireHttps
+        ? CookieSecurePolicy.Always
+        : CookieSecurePolicy.SameAsRequest;
 });
+if (trustForwardedHeaders)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
+            | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+        options.KnownNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -123,6 +155,10 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+if (trustForwardedHeaders)
+{
+    app.UseForwardedHeaders();
+}
 app.UseCors();
 app.UseAuthentication();
 app.UseRateLimiter();
@@ -155,8 +191,11 @@ app.Use(async (context, next) =>
 
     await next();
 });
-app.UseSwagger();
-app.UseSwaggerUI();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 try
 {
@@ -416,15 +455,9 @@ app.MapPost("/data-retention/run", async (
 
 app.MapGet("/health/database", async (IConfiguration configuration, CancellationToken cancellationToken) =>
 {
-    var connectionString = configuration.GetConnectionString("DefaultConnection");
-
-    if (string.IsNullOrWhiteSpace(connectionString))
-    {
-        return Results.Problem("Database connection string is not configured.", statusCode: 500);
-    }
-
     try
     {
+        var connectionString = DatabaseConnection.GetConnectionString(configuration);
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("SELECT 1", connection);

@@ -156,6 +156,19 @@ adapter do CNPJ não recebe telefone, e-mail pessoal, CPF ou quadro societário;
 OpenStreetMap e busca não persistem suas respostas. Consulte
 [`docs/real-sources.md`](../docs/real-sources.md).
 
+## Configuração de homologação
+
+No ambiente `Staging`, o backend aceita segredos pelo provider key-per-file em
+`/run/secrets`. A senha do banco é combinada com host, porta, banco e usuário
+não secretos sem criar uma connection string sensível no ambiente do container.
+O processo falha na inicialização se HTTPS, forwarded headers, senha
+administrativa, senha do banco ou chave de automação estiverem ausentes, fracos
+ou repetidos. Cookies administrativos passam a exigir `Secure` e o Swagger fica
+disponível somente em `Development`.
+
+O perfil, preflight e procedimentos de backup/restore estão em
+[`docs/homologation.md`](../docs/homologation.md).
+
 Exemplo de verificação manual:
 
 ```bash
