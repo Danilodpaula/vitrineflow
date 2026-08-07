@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './earth-tokens.css';
 
@@ -321,6 +321,155 @@ const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
   timeStyle: 'short',
 });
 
+type AuthState = 'checking' | 'authenticated' | 'anonymous' | 'unconfigured';
+
+type AdminSession = {
+  authenticated: boolean;
+  user: string | null;
+  csrfToken: string;
+  authenticationConfigured: boolean;
+};
+
+type ApiFetch = (path: string, init?: RequestInit) => Promise<Response>;
+
+const ApiContext = createContext<ApiFetch | null>(null);
+
+function useApi() {
+  const apiFetch = useContext(ApiContext);
+  if (!apiFetch) {
+    throw new Error('A API autenticada não está disponível neste contexto.');
+  }
+
+  return apiFetch;
+}
+
+function Brand({ linked = false }: { linked?: boolean }) {
+  const content = (
+    <>
+      <span className="brand-mark" aria-hidden="true"><span /></span>
+      <span>VitrineFlow</span>
+    </>
+  );
+
+  return linked
+    ? <a className="brand" href="#conteudo" aria-label="VitrineFlow — ir para o conteúdo">{content}</a>
+    : <div className="brand" aria-label="VitrineFlow">{content}</div>;
+}
+
+function AuthLoading() {
+  return (
+    <main className="auth-shell auth-shell--loading">
+      <div className="auth-loading" role="status" aria-live="polite">
+        <Brand />
+        <span className="auth-loading__indicator" aria-hidden="true" />
+        <p>Verificando a sessão protegida…</p>
+      </div>
+    </main>
+  );
+}
+
+function LoginScreen({
+  configured,
+  csrfToken,
+  onAuthenticated,
+}: {
+  configured: boolean;
+  csrfToken: string;
+  onAuthenticated: () => Promise<void>;
+}) {
+  const [username, setUsername] = useState('danilo');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState('');
+
+  async function login(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setFeedback('');
+
+    try {
+      const response = await fetch(`${apiUrl}/auth/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-VitrineFlow-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ username, password }),
+      });
+
+      if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        const fallback = response.status === 429
+          ? 'Muitas tentativas. Aguarde cinco minutos antes de tentar novamente.'
+          : response.status === 503
+            ? 'A autenticação ainda não foi configurada no servidor.'
+            : 'Usuário ou senha inválidos.';
+        throw new Error(problem?.message ?? problem?.title ?? fallback);
+      }
+
+      setPassword('');
+      await onAuthenticated();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Não foi possível entrar no painel.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="auth-shell">
+      <div className="auth-layout">
+        <section className="auth-story" aria-labelledby="auth-title">
+          <Brand />
+          <p className="eyebrow">Painel interno protegido</p>
+          <h1 id="auth-title">Decisões comerciais ficam entre pessoas autorizadas.</h1>
+          <p>Entre para acessar oportunidades, históricos, previews e aprovações humanas.</p>
+        </section>
+
+        <section className="auth-card" aria-labelledby="login-title">
+          <p className="eyebrow eyebrow--dark">Acesso administrativo</p>
+          <h2 id="login-title">Entrar no painel</h2>
+          {!configured ? (
+            <div className="auth-setup" role="alert">
+              <strong>Autenticação ainda não configurada</strong>
+              <p>Defina <code>ADMIN_PASSWORD</code> com pelo menos 16 caracteres e reinicie o backend.</p>
+            </div>
+          ) : (
+            <form className="auth-form" onSubmit={login}>
+              <label className="auth-field">
+                <span>Usuário</span>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label className="auth-field">
+                <span>Senha</span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button className="button button--primary auth-submit" type="submit" disabled={submitting}>
+                {submitting ? 'Entrando…' : 'Entrar com segurança'}
+              </button>
+              <p className="auth-feedback" role="alert" aria-live="polite">{feedback}</p>
+            </form>
+          )}
+          <p className="auth-privacy">A sessão expira automaticamente e a senha não é armazenada no navegador.</p>
+        </section>
+      </div>
+    </main>
+  );
+}
+
 function App() {
   const [leads, setLeads] = useState<LeadQualificationResult[]>([]);
   const [previewQueue, setPreviewQueue] = useState<LeadQualificationResult[]>([]);
@@ -334,15 +483,64 @@ function App() {
     businesses: [],
   });
   const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [authState, setAuthState] = useState<AuthState>('checking');
+  const [adminUser, setAdminUser] = useState<string | null>(null);
+  const [csrfToken, setCsrfToken] = useState('');
+
+  const refreshSession = useCallback(async () => {
+    try {
+      const response = await fetch(`${apiUrl}/auth/session`, {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        throw new Error('Sessão indisponível');
+      }
+
+      const session = await response.json() as AdminSession;
+      setCsrfToken(session.csrfToken);
+      setAdminUser(session.user);
+      setAuthState(
+        !session.authenticationConfigured
+          ? 'unconfigured'
+          : session.authenticated
+            ? 'authenticated'
+            : 'anonymous',
+      );
+    } catch {
+      setAdminUser(null);
+      setAuthState('anonymous');
+    }
+  }, []);
+
+  const apiFetch = useCallback<ApiFetch>(async (path, init = {}) => {
+    const method = (init.method ?? 'GET').toUpperCase();
+    const headers = new Headers(init.headers);
+    if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method) && csrfToken) {
+      headers.set('X-VitrineFlow-CSRF', csrfToken);
+    }
+
+    const response = await fetch(`${apiUrl}${path}`, {
+      ...init,
+      credentials: 'include',
+      headers,
+    });
+    if (response.status === 401) {
+      setAdminUser(null);
+      setAuthState('anonymous');
+    }
+
+    return response;
+  }, [csrfToken]);
 
   const loadData = useCallback(async () => {
     try {
       const [leadsResponse, queueResponse, websiteResponse, contactResponse, decisionsResponse] = await Promise.all([
-        fetch(`${apiUrl}/leads/qualification`),
-        fetch(`${apiUrl}/preview-queue`),
-        fetch(`${apiUrl}/website-presence`),
-        fetch(`${apiUrl}/contact-operations`),
-        fetch(`${apiUrl}/human-decisions`),
+        apiFetch('/leads/qualification'),
+        apiFetch('/preview-queue'),
+        apiFetch('/website-presence'),
+        apiFetch('/contact-operations'),
+        apiFetch('/human-decisions'),
       ]);
 
       if (!leadsResponse.ok || !queueResponse.ok || !websiteResponse.ok || !contactResponse.ok || !decisionsResponse.ok) {
@@ -366,11 +564,23 @@ function App() {
     } catch {
       setLoadState('unavailable');
     }
-  }, []);
+  }, [apiFetch]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void refreshSession();
+  }, [refreshSession]);
+
+  useEffect(() => {
+    if (authState === 'authenticated') {
+      setLoadState('loading');
+      void loadData();
+    }
+  }, [authState, loadData]);
+
+  async function logout() {
+    await apiFetch('/auth/logout', { method: 'POST' });
+    await refreshSession();
+  }
 
   const metrics = useMemo(
     () => ({
@@ -389,16 +599,32 @@ function App() {
     [contactOperations, humanDecisions, leads, previewQueue, websitePresence],
   );
 
+  if (authState === 'checking') {
+    return <AuthLoading />;
+  }
+
+  if (authState === 'anonymous' || authState === 'unconfigured') {
+    return (
+      <LoginScreen
+        configured={authState !== 'unconfigured'}
+        csrfToken={csrfToken}
+        onAuthenticated={refreshSession}
+      />
+    );
+  }
+
   return (
+    <ApiContext.Provider value={apiFetch}>
     <div className="site-shell">
       <header className="topbar container">
-        <a className="brand" href="#conteudo" aria-label="VitrineFlow — ir para o conteúdo">
-          <span className="brand-mark" aria-hidden="true">
-            <span />
-          </span>
-          <span>VitrineFlow</span>
-        </a>
-        <span className="version-chip">Painel interno · Earth 1.3</span>
+        <Brand linked />
+        <div className="topbar-actions">
+          <span className="version-chip">Painel interno · Earth 1.3</span>
+          <span className="admin-user" title="Sessão autenticada">{adminUser}</span>
+          <button className="button button--topbar" type="button" onClick={() => void logout()}>
+            Sair
+          </button>
+        </div>
       </header>
 
       <section className="hero container" aria-labelledby="page-title">
@@ -641,6 +867,7 @@ function App() {
         <span>Decisões cuidadosas constroem relações melhores.</span>
       </footer>
     </div>
+    </ApiContext.Provider>
   );
 }
 
@@ -698,6 +925,7 @@ function HumanDecisionAction({
   isBlocked: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const apiFetch = useApi();
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState<HumanDecisionValue | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -718,7 +946,7 @@ function HumanDecisionAction({
     setSubmitting(decision);
     setFeedback('');
     try {
-      const response = await fetch(`${apiUrl}/businesses/${businessId}/human-decisions/${actionType}`, {
+      const response = await apiFetch(`/businesses/${businessId}/human-decisions/${actionType}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ decision, reason: normalizedReason }),
@@ -832,6 +1060,7 @@ function ContactOperationsCard({
   contactAuthorized: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const apiFetch = useApi();
   const [contactType, setContactType] = useState('outreach');
   const [channel, setChannel] = useState('email');
   const [status, setStatus] = useState('attempted');
@@ -852,7 +1081,7 @@ function ContactOperationsCard({
     setFeedback('');
 
     try {
-      const response = await fetch(`${apiUrl}/businesses/${item.businessId}/contacts`, {
+      const response = await apiFetch(`/businesses/${item.businessId}/contacts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactType, channel, status, summary: summary.trim(), whatsAppOptIn }),
@@ -887,7 +1116,7 @@ function ContactOperationsCard({
     setBlocking(true);
     setFeedback('');
     try {
-      const response = await fetch(`${apiUrl}/businesses/${item.businessId}/block`, {
+      const response = await apiFetch(`/businesses/${item.businessId}/block`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason }),
@@ -1115,6 +1344,7 @@ function WebsitePresenceCard({
   item: WebsitePresenceResult;
   onChecked: () => Promise<void>;
 }) {
+  const apiFetch = useApi();
   const [websiteUrl, setWebsiteUrl] = useState(item.websiteUrl ?? '');
   const [checking, setChecking] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -1127,7 +1357,7 @@ function WebsitePresenceCard({
     setChecking(true);
     setFeedback('');
     try {
-      const response = await fetch(`${apiUrl}/businesses/${item.businessId}/website-checks`, {
+      const response = await apiFetch(`/businesses/${item.businessId}/website-checks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ websiteUrl: websiteUrl.trim() || null }),
@@ -1388,6 +1618,7 @@ function QualificationReviewPanel({
   lead: LeadQualificationResult;
   onReviewed: () => Promise<void>;
 }) {
+  const apiFetch = useApi();
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState<QualificationReview['decision'] | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -1408,7 +1639,7 @@ function QualificationReviewPanel({
     setFeedback('');
 
     try {
-      const response = await fetch(`${apiUrl}/businesses/${lead.leadId}/qualification/review`, {
+      const response = await apiFetch(`/businesses/${lead.leadId}/qualification/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ decision, reason: normalizedReason }),
@@ -1433,7 +1664,7 @@ function QualificationReviewPanel({
     setGeneratingPreview(true);
     setPreviewFeedback('');
     try {
-      const response = await fetch(`${apiUrl}/businesses/${lead.leadId}/previews`, { method: 'POST' });
+      const response = await apiFetch(`/businesses/${lead.leadId}/previews`, { method: 'POST' });
       if (!response.ok) {
         const problem = await response.json().catch(() => null);
         throw new Error(problem?.message ?? problem?.title ?? 'Não foi possível gerar o preview.');

@@ -107,6 +107,11 @@ Movimento usa 120 ms rápido, 200 ms base e
 
 - Botões: mínimo 44 px, pill, peso 700; primary usa Accent, secondary Surface e
   ghost transparência branca.
+- Acesso administrativo: antes do shell do painel, usa canvas escuro em 100vh,
+  narrativa editorial e cartão elevado em duas colunas no desktop; até 780 px,
+  passa para uma coluna. Campos de usuário e senha seguem os controles canônicos,
+  erros usam texto em `aria-live` e o estado sem configuração oferece orientação
+  operacional sem exibir ou persistir credenciais.
 - Campos: mínimo 46 px, raio 12 px, borda Earth 400; focus usa Accent e halo
   `0 0 0 3px rgb(130 173 118 / 0.32)`.
 - Chips: mínimo 32 px, fundo Accent Soft, borda Leaf 200 e raio pill.

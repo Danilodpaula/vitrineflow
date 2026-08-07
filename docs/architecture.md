@@ -75,6 +75,9 @@ continuam separadas e só poderão atuar após consentimento e aprovação.
 O backend centraliza gates de contato, proposta, publicação e cobrança. A
 decisão mais recente governa cada ação e permanece auditável; integrações não
 devem reproduzir essa regra fora da API.
+O acesso ocorre por uma sessão administrativa em cookie `HttpOnly`, com duração
+limitada, proteção contra CSRF e invalidação após troca de senha. Não há cadastro
+público nem credenciais persistidas no frontend.
 
 ### Automações
 
@@ -155,6 +158,10 @@ Produção será definida somente depois da validação local.
 - Guardar fonte, data, confiança e responsável pela verificação.
 - Aplicar prazos de retenção e bloqueio operacional.
 - Manter segredos em variáveis de ambiente ou cofres de credenciais.
+- Separar sessão do painel, chave das automações e tokens públicos de preview;
+  nenhuma dessas fronteiras autoriza automaticamente as demais.
+- Limitar tentativas de login e falhar fechado quando a senha administrativa
+  não estiver configurada com o requisito mínimo.
 - Usar logs de auditoria para ações críticas.
 
 ## Decisões de simplicidade do MVP

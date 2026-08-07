@@ -81,9 +81,15 @@ services:
       Retention__RefusedDetailsDays: ${RETENTION_REFUSED_DETAILS_DAYS:-30}
       Retention__BackupDeletionPropagationDays: ${RETENTION_BACKUP_PROPAGATION_DAYS:-30}
       Automation__ApiKey: ${VITRINEFLOW_AUTOMATION_API_KEY}
+      AdminAuth__Username: ${ADMIN_USERNAME:-danilo}
+      AdminAuth__Password: ${ADMIN_PASSWORD:-}
+      AdminAuth__SessionHours: ${ADMIN_SESSION_HOURS:-8}
+      AdminAuth__AllowedOrigin: ${ADMIN_ALLOWED_ORIGIN:-http://localhost:5173}
       TZ: ${APP_TIMEZONE:-America/Manaus}
     ports:
       - "${API_PORT:-8080}:8080"
+    volumes:
+      - backend_data_protection:/var/lib/vitrineflow/data-protection
     depends_on:
       postgres:
         condition: service_healthy
@@ -137,6 +143,8 @@ volumes:
     name: vitrineflow_postgres_data
   n8n_data:
     name: vitrineflow_n8n_data
+  backend_data_protection:
+    name: vitrineflow_backend_data_protection
 
 networks:
   vitrineflow-network:
