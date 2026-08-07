@@ -54,6 +54,18 @@ jobs:
   preview-web:
     name: Preview web
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website-templates
     steps:
       - uses: actions/checkout@v7
-      - run: docker build --tag vitrineflow-preview-web:test website-templates
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website-templates/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Build preview image
+        run: docker build --tag vitrineflow-preview-web:test .
