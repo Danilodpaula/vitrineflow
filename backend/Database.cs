@@ -239,6 +239,17 @@ public static class BusinessRepository
         var normalized = BusinessImportPolicy.Normalize(request);
         var sourceConfidence = BusinessImportPolicy.ConfidenceFor(normalized.SourceType);
 
+        if (await ContactOperationsRepository.IsSuppressedIdentityAsync(
+            configuration,
+            normalized,
+            cancellationToken))
+        {
+            return Results.Conflict(new ApiError(
+                "business_blocked",
+                "The normalized business identity is on the operational suppression list.",
+                new[] { "The record cannot be imported or approached again." }));
+        }
+
         var existingMatch = await FindBusinessMatchAsync(
             configuration,
             normalized,
@@ -584,6 +595,28 @@ public static class BusinessRepository
         {
             await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+            await using (var command = new NpgsqlCommand(
+                """
+                SELECT business.status = 'blocked' OR EXISTS (
+                    SELECT 1
+                    FROM blocklist_entries blocked
+                    WHERE blocked.business_id = business.id
+                )
+                FROM businesses business
+                WHERE business.id = @businessId
+                FOR UPDATE;
+                """,
+                connection,
+                transaction))
+            {
+                command.Parameters.AddWithValue("businessId", businessId);
+                var isBlocked = (bool)(await command.ExecuteScalarAsync(cancellationToken) ?? false);
+                if (isBlocked)
+                {
+                    return ContactOperationsRepository.BlockedResult(businessId);
+                }
+            }
 
             await using (var command = new NpgsqlCommand(
                 """

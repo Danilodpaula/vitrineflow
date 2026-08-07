@@ -540,6 +540,11 @@ public static class WebsitePresenceRepository
                 LIMIT 1
             ) latest_check ON true
             WHERE b.is_fictitious = true
+              AND b.status <> 'blocked'
+              AND NOT EXISTS (
+                SELECT 1 FROM blocklist_entries block
+                WHERE block.business_id = b.id
+              )
             ORDER BY b.created_at DESC;
             """,
             connection);
@@ -562,6 +567,15 @@ public static class WebsitePresenceRepository
         CancellationToken cancellationToken)
     {
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
+        if (await ContactOperationsRepository.IsBlockedAsync(
+            connection,
+            null,
+            businessId,
+            cancellationToken))
+        {
+            return ContactOperationsRepository.BlockedResult(businessId);
+        }
+
         var businessName = await FindBusinessNameAsync(connection, businessId, cancellationToken);
         if (businessName is null)
         {

@@ -28,6 +28,15 @@ public static class PreviewRepository
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
+        if (await ContactOperationsRepository.IsBlockedAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken))
+        {
+            return ContactOperationsRepository.BlockedResult(businessId);
+        }
+
         Guid scoreId;
         string displayName;
         string segment;

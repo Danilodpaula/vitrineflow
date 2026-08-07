@@ -83,6 +83,44 @@ type WebsitePresenceResult = {
   checkedAt: string | null;
 };
 
+type ContactEvent = {
+  id: string;
+  contactType: string;
+  channel: string;
+  status: string;
+  occurredAt: string;
+  summary: string;
+  actor: string;
+  whatsAppOptIn: boolean;
+};
+
+type BusinessContact = {
+  businessId: string;
+  businessName: string;
+  segment: string;
+  city: string | null;
+  state: string | null;
+  businessStatus: string;
+  isBlocked: boolean;
+  blockedAt: string | null;
+  blockReason: string | null;
+  contacts: ContactEvent[];
+};
+
+type SuppressionEntry = {
+  id: string;
+  identifier: string;
+  reason: string;
+  source: string;
+  blockedAt: string;
+  hasBusinessDetails: boolean;
+};
+
+type ContactOperations = {
+  businesses: BusinessContact[];
+  suppressionList: SuppressionEntry[];
+};
+
 type LeadQualificationResult = {
   leadId: string;
   businessName: string;
@@ -192,33 +230,83 @@ const websiteErrorLabels: Record<string, string> = {
   http_error: 'O site respondeu com um erro HTTP.',
 };
 
+const contactTypeLabels: Record<string, string> = {
+  outreach: 'Abordagem',
+  follow_up: 'Acompanhamento',
+  inbound: 'Contato recebido',
+  meeting: 'Reunião',
+  note: 'Nota operacional',
+  block: 'Bloqueio',
+};
+
+const contactChannelLabels: Record<string, string> = {
+  email: 'E-mail',
+  phone: 'Telefone',
+  whatsapp: 'WhatsApp',
+  in_person: 'Presencial',
+  other: 'Outro',
+  internal: 'Interno',
+};
+
+const contactStatusLabels: Record<string, string> = {
+  attempted: 'Tentativa',
+  sent: 'Enviado',
+  delivered: 'Entregue',
+  follow_up_sent: 'Acompanhamento enviado',
+  no_response: 'Sem resposta',
+  responded: 'Respondeu',
+  interested: 'Interessado',
+  opportunity: 'Oportunidade',
+  opportunity_interested: 'Oportunidade interessada',
+  scheduled: 'Agendado',
+  note: 'Nota',
+  do_not_contact: 'Não contatar',
+};
+
+const suppressionSourceLabels: Record<string, string> = {
+  manual_admin: 'Bloqueio manual',
+  retention_policy: 'Política de retenção',
+};
+
+const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
 function App() {
   const [leads, setLeads] = useState<LeadQualificationResult[]>([]);
   const [previewQueue, setPreviewQueue] = useState<LeadQualificationResult[]>([]);
   const [websitePresence, setWebsitePresence] = useState<WebsitePresenceResult[]>([]);
+  const [contactOperations, setContactOperations] = useState<ContactOperations>({
+    businesses: [],
+    suppressionList: [],
+  });
   const [loadState, setLoadState] = useState<LoadState>('loading');
 
   const loadData = useCallback(async () => {
     try {
-      const [leadsResponse, queueResponse, websiteResponse] = await Promise.all([
+      const [leadsResponse, queueResponse, websiteResponse, contactResponse] = await Promise.all([
         fetch(`${apiUrl}/leads/qualification`),
         fetch(`${apiUrl}/preview-queue`),
         fetch(`${apiUrl}/website-presence`),
+        fetch(`${apiUrl}/contact-operations`),
       ]);
 
-      if (!leadsResponse.ok || !queueResponse.ok || !websiteResponse.ok) {
+      if (!leadsResponse.ok || !queueResponse.ok || !websiteResponse.ok || !contactResponse.ok) {
         throw new Error('API indisponível');
       }
 
-      const [qualifiedLeads, queuedLeads, websiteResults] = await Promise.all([
+      const [qualifiedLeads, queuedLeads, websiteResults, contactResults] = await Promise.all([
         leadsResponse.json(),
         queueResponse.json(),
         websiteResponse.json(),
+        contactResponse.json(),
       ]);
 
       setLeads(qualifiedLeads);
       setPreviewQueue(queuedLeads);
       setWebsitePresence(websiteResults);
+      setContactOperations(contactResults);
       setLoadState('connected');
     } catch {
       setLoadState('unavailable');
@@ -236,8 +324,9 @@ function App() {
       pendingReview: leads.filter((lead) => lead.decision.requiresHumanReview).length,
       previewQueue: previewQueue.length,
       verifiedWebsites: websitePresence.filter((item) => item.status === 'verified').length,
+      blockedBusinesses: contactOperations.businesses.filter((item) => item.isBlocked).length,
     }),
-    [leads, previewQueue, websitePresence],
+    [contactOperations, leads, previewQueue, websitePresence],
   );
 
   return (
@@ -287,6 +376,7 @@ function App() {
               <span className="chip">{metrics.pendingReview} para revisar</span>
               <span className="chip">{metrics.previewQueue} em preview</span>
               <span className="chip">{metrics.verifiedWebsites} sites verificados</span>
+              <span className="chip">{metrics.blockedBusinesses} bloqueios ativos</span>
             </div>
           </div>
         </aside>
@@ -324,6 +414,36 @@ function App() {
                 </p>
               </div>
             </div>
+          </section>
+
+          <section className="content-section" aria-labelledby="contacts-title">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow eyebrow--dark">Relacionamento</p>
+                <h2 id="contacts-title">Histórico e proteção operacional</h2>
+              </div>
+              <p>
+                Registre interações sem disparar mensagens e interrompa toda a operação quando um negócio não puder ser contatado.
+              </p>
+            </div>
+
+            <div className="contact-operations-list">
+              {contactOperations.businesses.map((item) => (
+                <ContactOperationsCard key={item.businessId} item={item} onChanged={loadData} />
+              ))}
+
+              {loadState === 'connected' && contactOperations.businesses.length === 0 && (
+                <div className="empty-state">
+                  <span className="empty-state-mark" aria-hidden="true" />
+                  <div>
+                    <strong>Nenhum relacionamento para acompanhar</strong>
+                    <p>Os negócios fictícios importados aparecerão aqui.</p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <SuppressionList entries={contactOperations.suppressionList} />
           </section>
 
           <section className="content-section" aria-labelledby="presence-title">
@@ -414,6 +534,275 @@ function App() {
         <span>Decisões cuidadosas constroem relações melhores.</span>
       </footer>
     </div>
+  );
+}
+
+function ContactOperationsCard({
+  item,
+  onChanged,
+}: {
+  item: BusinessContact;
+  onChanged: () => Promise<void>;
+}) {
+  const [contactType, setContactType] = useState('outreach');
+  const [channel, setChannel] = useState('email');
+  const [status, setStatus] = useState('attempted');
+  const [summary, setSummary] = useState('');
+  const [whatsAppOptIn, setWhatsAppOptIn] = useState(false);
+  const [blockReason, setBlockReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [blocking, setBlocking] = useState(false);
+  const [feedback, setFeedback] = useState('');
+
+  const requiresWhatsAppOptIn = channel === 'whatsapp' && contactType !== 'inbound';
+
+  async function recordContact(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setFeedback('');
+
+    try {
+      const response = await fetch(`${apiUrl}/businesses/${item.businessId}/contacts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contactType, channel, status, summary: summary.trim(), whatsAppOptIn }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.message ?? result?.title ?? 'Não foi possível registrar o contato.');
+      }
+
+      setSummary('');
+      setWhatsAppOptIn(false);
+      setFeedback('Interação registrada no histórico. Nenhuma mensagem foi enviada pelo VitrineFlow.');
+      await onChanged();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Não foi possível registrar o contato.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function blockBusiness() {
+    const reason = blockReason.trim();
+    if (reason.length < 5) {
+      setFeedback('Descreva o motivo do bloqueio com pelo menos 5 caracteres.');
+      return;
+    }
+
+    if (!window.confirm(`Bloquear ${item.businessName} e interromper qualificação, preview e novos contatos?`)) {
+      return;
+    }
+
+    setBlocking(true);
+    setFeedback('');
+    try {
+      const response = await fetch(`${apiUrl}/businesses/${item.businessId}/block`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.message ?? result?.title ?? 'Não foi possível bloquear o negócio.');
+      }
+
+      setBlockReason('');
+      setFeedback('Bloqueio aplicado e preview ativo revogado.');
+      await onChanged();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Não foi possível bloquear o negócio.');
+    } finally {
+      setBlocking(false);
+    }
+  }
+
+  return (
+    <article className="contact-card">
+      <header className="contact-card__header">
+        <div>
+          <p className="eyebrow eyebrow--dark">{item.segment}</p>
+          <h3>{item.businessName}</h3>
+          <p className="contact-location">
+            {[item.city, item.state].filter(Boolean).join(' · ') || 'Localidade não informada'}
+          </p>
+        </div>
+        <span className={`contact-status contact-status--${item.isBlocked ? 'blocked' : 'allowed'}`}>
+          {item.isBlocked ? 'Contato bloqueado' : 'Contato permitido'}
+        </span>
+      </header>
+
+      {item.isBlocked && (
+        <div className="operation-lock" role="status">
+          <strong>Proteção operacional ativa</strong>
+          <p>{item.blockReason || 'Bloqueio registrado sem detalhes disponíveis.'}</p>
+          {item.blockedAt && <time dateTime={item.blockedAt}>{dateTimeFormatter.format(new Date(item.blockedAt))}</time>}
+        </div>
+      )}
+
+      <div className="contact-workspace">
+        <section className="contact-history" aria-labelledby={`history-${item.businessId}`}>
+          <div className="operation-heading">
+            <div>
+              <p className="eyebrow eyebrow--dark">Linha do tempo</p>
+              <h4 id={`history-${item.businessId}`}>Interações registradas</h4>
+            </div>
+            <span>{item.contacts.length}</span>
+          </div>
+
+          {item.contacts.length === 0 ? (
+            <p className="contact-history__empty">Nenhuma interação registrada.</p>
+          ) : (
+            <ol className="contact-timeline">
+              {item.contacts.map((contact) => (
+                <li key={contact.id} className="contact-event">
+                  <div className="contact-event__meta">
+                    <strong>{contactStatusLabels[contact.status] ?? contact.status}</strong>
+                    <time dateTime={contact.occurredAt}>{dateTimeFormatter.format(new Date(contact.occurredAt))}</time>
+                  </div>
+                  <p>{contact.summary}</p>
+                  <small>
+                    {contactTypeLabels[contact.contactType] ?? contact.contactType}
+                    {' · '}
+                    {contactChannelLabels[contact.channel] ?? contact.channel}
+                    {' · '}
+                    {contact.actor}
+                  </small>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <div className="operation-panel">
+          {!item.isBlocked && (
+            <form className="operation-form" onSubmit={(event) => void recordContact(event)}>
+              <div className="operation-heading">
+                <div>
+                  <p className="eyebrow eyebrow--dark">Registro manual</p>
+                  <h4>Adicionar interação</h4>
+                </div>
+              </div>
+
+              <label className="operation-field">
+                <span>Tipo</span>
+                <select value={contactType} onChange={(event) => setContactType(event.target.value)} disabled={submitting}>
+                  <option value="outreach">Abordagem</option>
+                  <option value="follow_up">Acompanhamento</option>
+                  <option value="inbound">Contato recebido</option>
+                  <option value="meeting">Reunião</option>
+                  <option value="note">Nota operacional</option>
+                </select>
+              </label>
+
+              <label className="operation-field">
+                <span>Canal</span>
+                <select value={channel} onChange={(event) => setChannel(event.target.value)} disabled={submitting}>
+                  <option value="email">E-mail</option>
+                  <option value="phone">Telefone</option>
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="in_person">Presencial</option>
+                  <option value="other">Outro</option>
+                </select>
+              </label>
+
+              <label className="operation-field">
+                <span>Resultado</span>
+                <select value={status} onChange={(event) => setStatus(event.target.value)} disabled={submitting}>
+                  <option value="attempted">Tentativa</option>
+                  <option value="sent">Enviado</option>
+                  <option value="delivered">Entregue</option>
+                  <option value="follow_up_sent">Acompanhamento enviado</option>
+                  <option value="no_response">Sem resposta</option>
+                  <option value="responded">Respondeu</option>
+                  <option value="interested">Interessado</option>
+                  <option value="opportunity">Oportunidade</option>
+                  <option value="scheduled">Agendado</option>
+                  <option value="note">Nota</option>
+                </select>
+              </label>
+
+              <label className="operation-field operation-field--wide">
+                <span>Resumo</span>
+                <textarea
+                  value={summary}
+                  onChange={(event) => setSummary(event.target.value)}
+                  minLength={3}
+                  maxLength={500}
+                  required
+                  disabled={submitting}
+                  placeholder="Registre contexto e próximo passo."
+                />
+              </label>
+
+              {requiresWhatsAppOptIn && (
+                <label className="operation-consent operation-field--wide">
+                  <input
+                    type="checkbox"
+                    checked={whatsAppOptIn}
+                    onChange={(event) => setWhatsAppOptIn(event.target.checked)}
+                    required
+                    disabled={submitting}
+                  />
+                  <span>Confirmo que há consentimento para contato por WhatsApp.</span>
+                </label>
+              )}
+
+              <button className="button button--primary operation-field--wide" type="submit" disabled={submitting}>
+                {submitting ? 'Registrando…' : 'Registrar interação'}
+              </button>
+            </form>
+          )}
+
+          {!item.isBlocked && (
+            <details className="block-control">
+              <summary>Bloqueio operacional</summary>
+              <p>Interrompe novos contatos, qualificação e previews deste negócio.</p>
+              <label className="operation-field">
+                <span>Motivo obrigatório</span>
+                <textarea
+                  value={blockReason}
+                  onChange={(event) => setBlockReason(event.target.value)}
+                  minLength={5}
+                  maxLength={500}
+                  disabled={blocking}
+                />
+              </label>
+              <button className="button button--danger" type="button" onClick={() => void blockBusiness()} disabled={blocking}>
+                {blocking ? 'Bloqueando…' : 'Confirmar bloqueio'}
+              </button>
+            </details>
+          )}
+        </div>
+      </div>
+
+      <p className="review-feedback contact-feedback" aria-live="polite">{feedback}</p>
+    </article>
+  );
+}
+
+function SuppressionList({ entries }: { entries: SuppressionEntry[] }) {
+  return (
+    <details className="suppression-panel">
+      <summary>Lista de supressão · {entries.length} {entries.length === 1 ? 'registro' : 'registros'}</summary>
+      <p>
+        Identificadores irreversíveis impedem reimportação e preservam o bloqueio mesmo após a remoção dos dados detalhados.
+      </p>
+      {entries.length > 0 && (
+        <ul className="suppression-list">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <div>
+                <strong>{suppressionSourceLabels[entry.source] ?? entry.source}</strong>
+                <span>{entry.reason}</span>
+              </div>
+              <code title={entry.identifier}>{entry.identifier}</code>
+              <time dateTime={entry.blockedAt}>{dateTimeFormatter.format(new Date(entry.blockedAt))}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 
