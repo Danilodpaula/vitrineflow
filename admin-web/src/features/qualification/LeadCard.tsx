@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import { useApi } from '../../shared/api/ApiContext';
 
 type QualificationCriterionScore = {
@@ -110,9 +111,10 @@ export function LeadCard({
   initiallyOpen: boolean;
   onReviewed: () => Promise<void>;
 }) {
+  const [expanded, setExpanded] = useState(initiallyOpen);
   return (
-    <article className="lead-card">
-      <header className="lead-header">
+    <details className="lead-card collapsible-card" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="lead-header collapsible-card__summary">
         <div>
           <p className="eyebrow eyebrow--dark">{lead.segment}</p>
           <h3>{lead.businessName}</h3>
@@ -137,15 +139,27 @@ export function LeadCard({
             </div>
           </dl>
         </div>
-        <div className="badge-group" aria-label="Classificação">
-          <span className={`badge badge--${lead.decision.priority}`}>
-            {priorityLabels[lead.decision.priority] ?? lead.decision.priority}
+        <span className="collapsible-card__aside">
+          <span className="badge-group" aria-label="Classificação">
+            <span className={`badge badge--${lead.decision.priority}`}>
+              {priorityLabels[lead.decision.priority] ?? lead.decision.priority}
+            </span>
+            <span className="badge badge--neutral">
+              Score {lead.finalScore}/100
+            </span>
+            <span className="badge badge--neutral">
+              {lead.review
+                ? `Revisão: ${reviewLabels[lead.review.decision]}`
+                : lead.decision.requiresHumanReview
+                  ? 'Revisão pendente'
+                  : (actionLabels[lead.decision.action] ?? lead.decision.action)}
+            </span>
           </span>
-          <span className="badge badge--neutral">
-            {actionLabels[lead.decision.action] ?? lead.decision.action}
-          </span>
-        </div>
-      </header>
+          <CaretDown className="collapsible-card__caret" size={18} aria-hidden="true" />
+        </span>
+      </summary>
+
+      <div className="collapsible-card__body lead-card__body">
 
       <div className="score-grid">
         <ScoreBlock label="Capacidade" dimension={lead.investmentCapacity} />
@@ -165,7 +179,7 @@ export function LeadCard({
 
       <QualificationReviewPanel lead={lead} onReviewed={onReviewed} />
 
-      <details className="detail-disclosure" open={initiallyOpen}>
+      <details className="detail-disclosure">
         <summary>Ver justificativas por critério</summary>
         <div className="dimension-grid">
           <DimensionDetails dimension={lead.investmentCapacity} />
@@ -179,7 +193,8 @@ export function LeadCard({
         <EvidenceGroup title="Confirmações manuais" items={lead.manualConfirmations} />
         <EvidenceGroup title="Sinais ignorados" items={lead.ignoredSignals} emptyLabel="Nenhum sinal ignorado." />
       </div>
-    </article>
+      </div>
+    </details>
   );
 }
 function QualificationReviewPanel({

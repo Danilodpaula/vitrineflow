@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
+import { Link } from 'react-router-dom';
 import { useApi } from '../../shared/api/ApiContext';
+import { matchesCollectionSearch } from '../../shared/ui/CollectionToolbar';
 
 type ContactEvent = {
   id: string;
@@ -86,12 +89,15 @@ export function ContactOperationsCard({
   item,
   contactAuthorized,
   onChanged,
+  initiallyOpen = false,
 }: {
   item: BusinessContact;
   contactAuthorized: boolean;
   onChanged: () => Promise<void>;
+  initiallyOpen?: boolean;
 }) {
   const apiFetch = useApi();
+  const [expanded, setExpanded] = useState(initiallyOpen);
   const [contactType, setContactType] = useState('outreach');
   const [channel, setChannel] = useState('email');
   const [status, setStatus] = useState('attempted');
@@ -101,6 +107,8 @@ export function ContactOperationsCard({
   const [submitting, setSubmitting] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const latestContact = item.contacts.reduce<ContactEvent | null>((latest, contact) =>
+    !latest || Date.parse(contact.occurredAt) > Date.parse(latest.occurredAt) ? contact : latest, null);
 
   const requiresWhatsAppOptIn = channel === 'whatsapp' && contactType !== 'inbound';
   const requiresHumanApproval = ['outreach', 'follow_up', 'meeting'].includes(contactType);
@@ -168,27 +176,35 @@ export function ContactOperationsCard({
   }
 
   return (
-    <article className="contact-card">
-      <header className="contact-card__header">
+    <details className="contact-card collapsible-card" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="contact-card__header collapsible-card__summary">
         <div>
           <p className="eyebrow eyebrow--dark">{item.segment}</p>
           <h3>{item.businessName}</h3>
           <p className="contact-location">
             {[item.city, item.state].filter(Boolean).join(' · ') || 'Localidade não informada'}
           </p>
+          <p className="collapsible-card__meta">
+            {item.contacts.length} {item.contacts.length === 1 ? 'interação' : 'interações'}
+            {latestContact ? ` · última em ${dateTimeFormatter.format(new Date(latestContact.occurredAt))}` : ' · sem histórico'}
+          </p>
         </div>
-        <span className={`contact-status contact-status--${item.isBlocked ? 'blocked' : 'allowed'}`}>
-          {item.isBlocked ? 'Contato bloqueado' : 'Contato permitido'}
+        <span className="collapsible-card__aside">
+          <span className={`contact-status contact-status--${item.isBlocked ? 'blocked' : 'allowed'}`}>
+            {item.isBlocked ? 'Contato bloqueado' : contactAuthorized ? 'Contato autorizado' : 'Aprovação pendente'}
+          </span>
+          <CaretDown className="collapsible-card__caret" size={18} aria-hidden="true" />
         </span>
-      </header>
+      </summary>
 
-      {item.isBlocked && (
+      <div className="collapsible-card__body">
+        {item.isBlocked && (
         <div className="operation-lock" role="status">
           <strong>Proteção operacional ativa</strong>
           <p>{item.blockReason || 'Bloqueio registrado sem detalhes disponíveis.'}</p>
           {item.blockedAt && <time dateTime={item.blockedAt}>{dateTimeFormatter.format(new Date(item.blockedAt))}</time>}
         </div>
-      )}
+        )}
 
       <div className="contact-workspace">
         <section className="contact-history" aria-labelledby={`history-${item.businessId}`}>
@@ -301,7 +317,7 @@ export function ContactOperationsCard({
               {!contactGateOpen && (
                 <p className="approval-required operation-field--wide" role="status">
                   Uma aprovação humana persistida para primeiro contato é obrigatória.
-                  {' '}<a href="#human-decisions-title">Revisar aprovação</a>
+                  {' '}<Link to="/approvals">Revisar aprovação</Link>
                 </p>
               )}
 
@@ -338,11 +354,19 @@ export function ContactOperationsCard({
         </div>
       </div>
 
-      <p className="review-feedback contact-feedback" aria-live="polite">{feedback}</p>
-    </article>
+        <p className="review-feedback contact-feedback" aria-live="polite">{feedback}</p>
+      </div>
+    </details>
   );
 }
 export function SuppressionList({ entries }: { entries: SuppressionEntry[] }) {
+  const [search, setSearch] = useState('');
+  const filteredEntries = entries.filter((entry) => matchesCollectionSearch(search, [
+    entry.identifier,
+    entry.reason,
+    suppressionSourceLabels[entry.source] ?? entry.source,
+  ]));
+
   return (
     <details className="suppression-panel">
       <summary>Lista de supressão · {entries.length} {entries.length === 1 ? 'registro' : 'registros'}</summary>
@@ -350,8 +374,20 @@ export function SuppressionList({ entries }: { entries: SuppressionEntry[] }) {
         Identificadores irreversíveis impedem reimportação e preservam o bloqueio mesmo após a remoção dos dados detalhados.
       </p>
       {entries.length > 0 && (
+        <label className="suppression-search">
+          <span>Buscar na lista de supressão</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Motivo, origem ou identificador"
+          />
+          <small>{filteredEntries.length} de {entries.length} registros</small>
+        </label>
+      )}
+      {filteredEntries.length > 0 && (
         <ul className="suppression-list">
-          {entries.map((entry) => (
+          {filteredEntries.map((entry) => (
             <li key={entry.id}>
               <div>
                 <strong>{suppressionSourceLabels[entry.source] ?? entry.source}</strong>
@@ -362,6 +398,9 @@ export function SuppressionList({ entries }: { entries: SuppressionEntry[] }) {
             </li>
           ))}
         </ul>
+      )}
+      {entries.length > 0 && filteredEntries.length === 0 && (
+        <p className="suppression-empty">Nenhum registro corresponde à busca.</p>
       )}
     </details>
   );

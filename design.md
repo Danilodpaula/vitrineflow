@@ -133,6 +133,29 @@ alvos preservam no mínimo 44 × 44 px.
 - loading, empty e error states preservam a estrutura;
 - gráficos não usam 3D nem cor como único diferenciador.
 
+Listas operacionais extensas usam divulgação progressiva: cada negócio possui
+cabeçalho recolhível com resumo de estado e alvo mínimo de 44 px. Aprovações,
+relacionamentos, presença digital e oportunidades oferecem busca textual,
+filtro semântico de relevância e contagem de resultados antes da lista. O
+primeiro resultado inicia expandido; os demais preservam uma leitura compacta.
+Situação e ordenação são controles independentes. Busca, situação e ordem ficam
+persistidas nos parâmetros `q`, `status` e `sort` da URL. A busca da sidebar é
+um campo global de oportunidades: `Enter` abre a rota com `q` e o atalho `/`
+leva o foco até ela. Cada card recolhido expõe os indicadores necessários para
+triagem sem abertura.
+
+A navegação exibe badges numéricos somente quando há ação operacional:
+integração habilitada incompleta, aprovação não concluída, relacionamento sem
+autorização ou bloqueado, diagnóstico digital com atenção e oportunidade de
+alta prioridade ou revisão pendente. Zero nunca gera badge.
+Os badges da sidebar são compactos, retangulares e monocromáticos em Earth/Leaf;
+não usam a aparência clara de alerta, reservada a falhas dentro do conteúdo.
+
+Todas as listas exibem estados consistentes de carregamento, ausência, falha e
+tentativa novamente. Atualizações após a primeira carga usam o estado
+"Atualizando dados" sem sugerir uma nova conexão. A lista de supressão permanece
+recolhível e possui busca própria por motivo, origem ou identificador.
+
 As regras específicas já existentes para fontes, decisões humanas, contatos,
 presença digital, diagnóstico e previews continuam válidas: confirmação humana,
 motivo obrigatório, histórico rastreável e nenhuma ação externa implícita.
@@ -157,6 +180,21 @@ src/
   earth-tokens.css
   main.tsx
 ```
+
+O painel usa rotas de aplicação reais, com shell autenticado persistente:
+
+| Rota | Feature |
+|---|---|
+| `/overview` | visão geral e fila de preview |
+| `/sources` | fontes permitidas e descoberta |
+| `/approvals` | decisões humanas |
+| `/relationships` | contatos e supressões |
+| `/presence` | evidências de presença digital |
+| `/opportunities` | qualificação detalhada |
+
+A raiz e caminhos desconhecidos redirecionam para `/overview`. O servidor deve
+entregar `index.html` como fallback para que todas as rotas funcionem também em
+acesso direto e após recarregar a página.
 
 Regras:
 

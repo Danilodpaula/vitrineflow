@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import { useApi } from '../../shared/api/ApiContext';
 
 export type CriticalAction = 'contact' | 'proposal' | 'publication' | 'billing';
@@ -58,40 +59,58 @@ export function HumanDecisionCard({
   item,
   requiredActions,
   onChanged,
+  initiallyOpen = false,
 }: {
   item: BusinessHumanDecisions;
   requiredActions: CriticalAction[];
   onChanged: () => Promise<void>;
+  initiallyOpen?: boolean;
 }) {
-  const approvedCount = requiredActions.filter((action) =>
-    item.decisions.find((decision) => decision.actionType === action)?.decision === 'approved').length;
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const currentStates = requiredActions.map((action) =>
+    item.decisions.find((decision) => decision.actionType === action)?.decision ?? 'pending');
+  const approvedCount = currentStates.filter((decision) => decision === 'approved').length;
+  const attentionCount = currentStates.filter((decision) => decision !== 'approved').length;
+  const rejectedCount = currentStates.filter((decision) => decision === 'rejected').length;
+  const latestDecision = item.decisions.reduce<HumanDecision | null>((latest, decision) =>
+    !latest || Date.parse(decision.decidedAt) > Date.parse(latest.decidedAt) ? decision : latest, null);
 
   return (
-    <article className="human-decision-card">
-      <header className="human-decision-card__header">
+    <details className="human-decision-card collapsible-card" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="human-decision-card__header collapsible-card__summary">
         <div>
           <p className="eyebrow eyebrow--dark">{item.segment}</p>
           <h3>{item.businessName}</h3>
-          <p>{[item.city, item.state].filter(Boolean).join(' · ') || 'Localidade não informada'}</p>
+          <p className="human-decision-location">{[item.city, item.state].filter(Boolean).join(' · ') || 'Localidade não informada'}</p>
+          <p className="collapsible-card__meta">
+            {latestDecision ? `Última decisão em ${dateTimeFormatter.format(new Date(latestDecision.decidedAt))}` : 'Nenhuma decisão registrada'}
+          </p>
         </div>
-        <span className={`decision-progress${item.isBlocked ? ' decision-progress--blocked' : ''}`}>
-          {item.isBlocked ? 'Operação bloqueada' : `${approvedCount} de ${requiredActions.length} aprovadas`}
+        <span className="collapsible-card__aside">
+          <span className={`decision-progress${item.isBlocked ? ' decision-progress--blocked' : ''}`}>
+            {item.isBlocked
+              ? 'Operação bloqueada'
+              : `${approvedCount} aprovadas · ${attentionCount} exigem ação${rejectedCount ? ` · ${rejectedCount} recusadas` : ''}`}
+          </span>
+          <CaretDown className="collapsible-card__caret" size={18} aria-hidden="true" />
         </span>
-      </header>
+      </summary>
 
-      <div className="human-action-grid">
-        {requiredActions.map((action) => (
-          <HumanDecisionAction
-            key={action}
-            businessId={item.businessId}
-            actionType={action}
-            decisions={item.decisions.filter((decision) => decision.actionType === action)}
-            isBlocked={item.isBlocked}
-            onChanged={onChanged}
-          />
-        ))}
+      <div className="collapsible-card__body">
+        <div className="human-action-grid">
+          {requiredActions.map((action) => (
+            <HumanDecisionAction
+              key={action}
+              businessId={item.businessId}
+              actionType={action}
+              decisions={item.decisions.filter((decision) => decision.actionType === action)}
+              isBlocked={item.isBlocked}
+              onChanged={onChanged}
+            />
+          ))}
+        </div>
       </div>
-    </article>
+    </details>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import { useApi } from '../../shared/api/ApiContext';
 
 type WebsitePresenceStatus = 'pending' | 'verified' | 'failed' | 'unavailable';
@@ -94,11 +95,14 @@ const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
 export function WebsitePresenceCard({
   item,
   onChecked,
+  initiallyOpen = false,
 }: {
   item: WebsitePresenceResult;
   onChecked: () => Promise<void>;
+  initiallyOpen?: boolean;
 }) {
   const apiFetch = useApi();
+  const [expanded, setExpanded] = useState(initiallyOpen);
   const [websiteUrl, setWebsiteUrl] = useState(item.websiteUrl ?? '');
   const [checking, setChecking] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -141,21 +145,30 @@ export function WebsitePresenceCard({
     : null;
 
   return (
-    <article className="presence-card">
-      <div className="presence-card__heading">
+    <details className="presence-card collapsible-card" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="presence-card__heading collapsible-card__summary">
         <div>
           <p className="eyebrow eyebrow--dark">{websiteSourceLabels[item.source]}</p>
           <h3>{item.businessName}</h3>
+          <p className="collapsible-card__meta">
+            {item.qualityScore === null ? 'Diagnóstico sem nota' : `Nota técnica ${item.qualityScore}/100`}
+            {item.checkedAt ? ` · verificado em ${dateTimeFormatter.format(new Date(item.checkedAt))}` : ' · ainda não verificado'}
+          </p>
         </div>
-        <div className="presence-status-group">
-          <span className={`presence-status presence-status--${item.status}`}>
-            {websiteStatusLabels[item.status]}
+        <span className="collapsible-card__aside">
+          <span className="presence-status-group">
+            <span className={`presence-status presence-status--${item.status}`}>
+              {websiteStatusLabels[item.status]}
+            </span>
+            <span className={`presence-status presence-status--${websiteQualityTones[item.qualityStatus]}`}>
+              {websiteQualityLabels[item.qualityStatus]}
+            </span>
           </span>
-          <span className={`presence-status presence-status--${websiteQualityTones[item.qualityStatus]}`}>
-            {websiteQualityLabels[item.qualityStatus]}
-          </span>
-        </div>
-      </div>
+          <CaretDown className="collapsible-card__caret" size={18} aria-hidden="true" />
+        </span>
+      </summary>
+
+      <div className="collapsible-card__body">
 
       <dl className="presence-meta">
         <div>
@@ -212,7 +225,8 @@ export function WebsitePresenceCard({
         </button>
       </div>
       <p className="review-feedback" aria-live="polite">{feedback}</p>
-    </article>
+      </div>
+    </details>
   );
 }
 

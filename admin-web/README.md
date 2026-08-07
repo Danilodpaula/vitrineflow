@@ -8,7 +8,7 @@ O frontend é organizado por features:
 
 - `src/app`: composição da aplicação e providers;
 - `src/features/auth`: sessão e acesso administrativo;
-- `src/features/dashboard`: shell, navegação, métricas e composição da página;
+- `src/features/dashboard`: shell persistente, contexto de dados e visão geral;
 - `src/features/contact-operations`: histórico e bloqueios;
 - `src/features/human-decisions`: gates de aprovação;
 - `src/features/qualification`: leitura e revisão de oportunidades;
@@ -20,6 +20,12 @@ O frontend é organizado por features:
 em `src/earth-tokens.css`; o shell técnico do dashboard fica junto da feature em
 `src/features/dashboard/dashboard.css`. A especificação canônica está em
 `../design.md`.
+
+As áreas funcionais possuem páginas e URLs próprias: `/overview`, `/sources`,
+`/approvals`, `/relationships`, `/presence` e `/opportunities`. A sessão, o
+cliente de API e os dados operacionais ficam acima das rotas para não serem
+reinicializados durante a navegação. O Nginx entrega `index.html` como fallback
+em acessos diretos.
 
 ## Usuário
 
