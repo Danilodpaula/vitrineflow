@@ -30,7 +30,7 @@ public sealed class BusinessImportPolicyTests
     {
         var errors = BusinessImportPolicy.Validate(ValidRequest() with { IsFictitious = false });
 
-        Assert.Contains(errors, error => error.Contains("controlled import"));
+        Assert.Contains(errors, error => error.Contains("dedicated official-source endpoint"));
     }
 
     [Fact]

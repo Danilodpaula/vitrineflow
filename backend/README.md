@@ -50,7 +50,19 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `POST /businesses/import`: entrada controlada equivalente para o radar; aceita
   apenas `fictitious_dataset` e `manual_validated`, normaliza o tipo da fonte,
   usa `sourceType` + `externalId` quando disponíveis para deduplicar e rejeita
-  fontes não revisadas ou registros reais enquanto não houver allowlist.
+  fontes não revisadas ou registros reais. Proveniência CNPJ só é aceita pela
+  rota dedicada.
+- `GET /sources/status`: informa readiness das integrações reais sem expor
+  chaves, protegido pela sessão administrativa.
+- `POST /sources/cnpj/import`: recebe um único registro ativo previamente
+  filtrado do snapshot mensal da Receita Federal, valida CNPJ numérico ou
+  alfanumérico e a URL oficial, e exige a chave da automação. É a única rota que
+  persiste uma empresa real.
+- `POST /sources/openstreetmap/search`: consulta humana, identificada, limitada
+  e cacheada do Nominatim; devolve até cinco candidatos com atribuição ODbL e
+  não persiste associações.
+- `POST /sources/licensed-search/domains`: usa a Brave Search API configurada,
+  devolve domínios transitórios sem snippets e exige confirmação humana.
 - `GET /test-businesses`: lista empresas fictícias locais.
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
 - `GET /website-presence`: lista o estado mais recente da presença digital de
@@ -139,7 +151,10 @@ As rotas de automação `POST /test-businesses`, `POST /businesses/import` e
 `VITRINEFLOW_AUTOMATION_API_KEY` no `.env`. A chave não deve ser gravada no
 workflow nem versionada.
 
-O endpoint de cadastro aceita somente registros fictícios e não recebe telefone, e-mail pessoal, CPF, quadro societário ou qualquer dado real de contato.
+Os endpoints genéricos de cadastro aceitam somente registros fictícios. O
+adapter do CNPJ não recebe telefone, e-mail pessoal, CPF ou quadro societário;
+OpenStreetMap e busca não persistem suas respostas. Consulte
+[`docs/real-sources.md`](../docs/real-sources.md).
 
 Exemplo de verificação manual:
 

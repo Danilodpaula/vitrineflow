@@ -8,6 +8,12 @@
 - Sites e canais oficiais para confirmação humana.
 - Google Maps apenas para consulta visual pontual, sem scraping, exportação ou formação da base.
 
+As três integrações implementadas permanecem desativadas por padrão. A operação,
+os limites de cada provedor e o contrato mínimo do ETL estão documentados em
+[`real-sources.md`](real-sources.md). OpenStreetMap e busca licenciada produzem
+somente candidatos transitórios; apenas o endpoint dedicado do CNPJ cria ou
+atualiza empresas reais, depois de filtrar situação ativa e campos proibidos.
+
 ## Dados mínimos
 
 - identificação empresarial e CNPJ;

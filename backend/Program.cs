@@ -12,6 +12,11 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<WebsiteProbe>();
 builder.Services.AddHostedService<DataRetentionWorker>();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("openstreetmap", client =>
+    client.Timeout = TimeSpan.FromSeconds(12));
+builder.Services.AddHttpClient("licensed-search", client =>
+    client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -67,6 +72,36 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 Window = TimeSpan.FromMinutes(5)
             }));
+    options.AddPolicy("openstreetmap-lookup", _ =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            "openstreetmap",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 1,
+                QueueLimit = 0,
+                Window = TimeSpan.FromSeconds(1)
+            }));
+    options.AddPolicy("official-source-import", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 120,
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+    options.AddPolicy("licensed-domain-search", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.Identity?.Name ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 10,
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(1)
+            }));
 });
 
 var dataProtectionKeysPath = builder.Configuration["AdminAuth:DataProtectionKeysPath"];
@@ -89,8 +124,8 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.Use(async (context, next) =>
 {
@@ -221,15 +256,49 @@ app.MapPost("/businesses/import", async (
     .WithTags("Controlled imports")
     .WithSummary("Imports a fictitious business from an explicitly allowed local source type.");
 
+app.MapGet("/sources/status", (IConfiguration configuration) =>
+        Results.Ok(RealSourcePolicy.GetStatus(configuration)))
+    .RequireAuthorization()
+    .WithTags("Real sources")
+    .WithSummary("Reports readiness without exposing provider credentials.");
+
+app.MapPost("/sources/cnpj/import", RealSourceEndpoints.ImportCnpjAsync)
+    .WithMetadata(new SkipAdminAntiforgeryMetadata())
+    .RequireRateLimiting("official-source-import")
+    .WithTags("Real sources")
+    .WithSummary("Imports one active business previously filtered from the official CNPJ open dataset.");
+
+app.MapPost("/sources/openstreetmap/search", RealSourceEndpoints.SearchOpenStreetMapAsync)
+    .RequireAuthorization()
+    .RequireRateLimiting("openstreetmap-lookup")
+    .WithTags("Real sources")
+    .WithSummary("Performs one cached, user-triggered OpenStreetMap lookup for human confirmation.");
+
+app.MapPost("/sources/licensed-search/domains", RealSourceEndpoints.SearchLicensedDomainsAsync)
+    .RequireAuthorization()
+    .RequireRateLimiting("licensed-domain-search")
+    .WithTags("Real sources")
+    .WithSummary("Returns transient domain candidates from a configured licensed search provider.");
+
 app.MapGet("/test-businesses", BusinessRepository.ListTestBusinessesAsync)
     .RequireAuthorization()
     .WithTags("Test businesses")
-    .WithSummary("Lists fictitious local businesses.");
+    .WithSummary("Lists imported businesses. Kept as a compatibility route for the local workflow.");
 
 app.MapGet("/test-businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync)
     .RequireAuthorization()
     .WithTags("Test businesses")
-    .WithSummary("Gets a fictitious local business by id.");
+    .WithSummary("Gets an imported business by id. Kept as a compatibility route.");
+
+app.MapGet("/businesses", BusinessRepository.ListTestBusinessesAsync)
+    .RequireAuthorization()
+    .WithTags("Controlled imports")
+    .WithSummary("Lists fictitious and official-source businesses.");
+
+app.MapGet("/businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync)
+    .RequireAuthorization()
+    .WithTags("Controlled imports")
+    .WithSummary("Gets a fictitious or official-source business by id.");
 
 app.MapGet("/website-presence", WebsitePresenceRepository.ListAsync)
     .RequireAuthorization()

@@ -224,15 +224,16 @@ public static class BusinessRepository
     public static async Task<IResult> CreateTestBusinessAsync(
         IConfiguration configuration,
         CreateTestBusinessRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowOfficialRealSource = false)
     {
-        var validationErrors = BusinessImportPolicy.Validate(request);
+        var validationErrors = BusinessImportPolicy.Validate(request, allowOfficialRealSource);
 
         if (validationErrors.Count > 0)
         {
             return Results.BadRequest(new ApiError(
                 "validation_failed",
-                "The test business could not be created because required fields are missing or invalid.",
+                "The business could not be imported because required fields are missing or invalid.",
                 validationErrors));
         }
 
@@ -315,8 +316,8 @@ public static class BusinessRepository
                     @normalizedSegment,
                     @normalizedCity,
                     @normalizedState,
-                    true,
-                    'test_record'
+                    @isFictitious,
+                    @status
                 );
                 """,
                 connection,
@@ -332,6 +333,10 @@ public static class BusinessRepository
                 command.Parameters.AddWithValue("normalizedSegment", normalized.NormalizedSegment);
                 command.Parameters.AddWithValue("normalizedCity", normalized.NormalizedCity);
                 command.Parameters.AddWithValue("normalizedState", normalized.NormalizedState);
+                command.Parameters.AddWithValue("isFictitious", normalized.IsFictitious);
+                command.Parameters.AddWithValue(
+                    "status",
+                    normalized.IsFictitious ? "test_record" : "imported_record");
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -415,14 +420,14 @@ public static class BusinessRepository
                     @id,
                     'business',
                     @businessId,
-                    'test_business_created',
+                    @action,
                     'local-api',
                     jsonb_build_object(
                         'source_name', @sourceName,
                         'source_type', @sourceType,
                         'external_id', @externalId,
                         'obtained_at', @obtainedAt::text,
-                        'is_fictitious', true
+                        'is_fictitious', @isFictitious
                     )
                 );
                 """,
@@ -435,13 +440,20 @@ public static class BusinessRepository
                 command.Parameters.AddWithValue("sourceType", normalized.SourceType);
                 command.Parameters.AddWithValue("externalId", ToDbValue(normalized.ExternalId));
                 command.Parameters.AddWithValue("obtainedAt", normalized.ObtainedAt);
+                command.Parameters.AddWithValue(
+                    "action",
+                    normalized.IsFictitious ? "test_business_created" : "official_business_imported");
+                command.Parameters.AddWithValue("isFictitious", normalized.IsFictitious);
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);
 
             var business = await FindBusinessByIdAsync(configuration, businessId, cancellationToken);
-            return Results.Created($"/test-businesses/{businessId}", business);
+            var location = normalized.IsFictitious
+                ? $"/test-businesses/{businessId}"
+                : $"/businesses/{businessId}";
+            return Results.Created(location, business);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
         {
@@ -501,8 +513,8 @@ public static class BusinessRepository
             if (business is null)
             {
                 return Results.NotFound(new ApiError(
-                    "test_business_not_found",
-                    "No fictitious business was found for the provided id.",
+                    "business_not_found",
+                    "No business was found for the provided id.",
                     new[] { $"Business id: {id}" }));
             }
 
@@ -512,7 +524,7 @@ public static class BusinessRepository
         {
             return Results.Problem(
                 title: "Database schema is not ready",
-                detail: "Apply the initial migration before querying test businesses.",
+                detail: "Apply the initial migration before querying businesses.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     }
@@ -568,7 +580,7 @@ public static class BusinessRepository
               AND normalized_segment = @normalizedSegment
               AND normalized_city = @normalizedCity
               AND normalized_state = @normalizedState
-              AND is_fictitious = true
+              AND is_fictitious = @isFictitious
             LIMIT 1;
             """,
             connection);
@@ -576,6 +588,7 @@ public static class BusinessRepository
         command.Parameters.AddWithValue("normalizedSegment", import.NormalizedSegment);
         command.Parameters.AddWithValue("normalizedCity", import.NormalizedCity);
         command.Parameters.AddWithValue("normalizedState", import.NormalizedState);
+        command.Parameters.AddWithValue("isFictitious", import.IsFictitious);
         var result = await command.ExecuteScalarAsync(cancellationToken);
 
         return result is Guid businessId
@@ -888,7 +901,6 @@ public static class BusinessRepository
                     ORDER BY ds.created_at DESC
                     LIMIT 1
                 ) s ON true
-                WHERE b.is_fictitious = true
                 ORDER BY b.created_at DESC
                 LIMIT 100;
                 """,
@@ -908,7 +920,7 @@ public static class BusinessRepository
         {
             return Results.Problem(
                 title: "Database schema is not ready",
-                detail: "Apply the initial migration before listing test businesses.",
+                detail: "Apply the initial migration before listing businesses.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     }
@@ -946,8 +958,7 @@ public static class BusinessRepository
                 ORDER BY ds.created_at DESC
                 LIMIT 1
             ) s ON true
-            WHERE b.id = @id
-              AND b.is_fictitious = true;
+            WHERE b.id = @id;
             """,
             connection);
         command.Parameters.AddWithValue("id", id);
