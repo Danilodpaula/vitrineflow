@@ -1,0 +1,51 @@
+{
+	email {$CADDY_ACME_EMAIL}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
+		-Server
+	}
+}
+
+{$ADMIN_HOST} {
+	import security_headers
+	encode zstd gzip
+
+	@api path /api/*
+	handle @api {
+		uri strip_prefix /api
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		reverse_proxy admin-web:80
+	}
+}
+
+{$PREVIEW_HOST} {
+	import security_headers
+	header X-Robots-Tag "noindex, nofollow, noarchive"
+	encode zstd gzip
+
+	@api path /api/*
+	handle @api {
+		uri strip_prefix /api
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		reverse_proxy preview-web:80
+	}
+}
+
+{$N8N_HOST} {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy n8n:5678
+}

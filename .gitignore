@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.homologation.example
 *.pem
 *.key
 *.pfx
@@ -45,6 +46,7 @@ uploads/
 
 # Docker and local database volumes
 infrastructure/data/
+infrastructure/backups/
 postgres-data/
 
 # Logs and temporary files
