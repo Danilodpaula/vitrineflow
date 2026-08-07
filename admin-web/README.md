@@ -29,5 +29,10 @@ Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou
 - Aprovar, recusar e adiar devem registrar usuário, data e motivo.
 - O painel executa essas três decisões pela API, exige motivo e atualiza a fila
   de preview após o registro auditado.
+- O painel lista o histórico de relacionamento, registra interações manuais sem
+  enviar mensagens e exige consentimento explícito nos registros de WhatsApp.
+- O bloqueio operacional exige motivo e confirmação, revoga previews ativos e
+  impede novas etapas para o negócio; a lista de supressão permanece visível
+  com identificadores irreversíveis.
 - Nenhum segredo será exposto ao navegador.
 - Links enviados pelo WhatsApp futuro terão expiração e exigirão autenticação.

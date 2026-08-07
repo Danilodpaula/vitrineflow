@@ -62,6 +62,13 @@ Quando houver pedido para não receber contato:
 4. manter somente identificador mínimo ou hash necessário para impedir uma nova importação e abordagem;
 5. revisar anualmente a necessidade desse registro mínimo.
 
+O bloqueio manual é aplicado de forma transacional: o negócio recebe estado
+`blocked`, previews ativos são revogados, a interação `do_not_contact` fica
+auditada e o hash de supressão impede uma nova importação. Enquanto o bloqueio
+estiver ativo, a API recusa novos contatos, diagnósticos, qualificações e
+previews. Após a janela de retenção, os detalhes podem ser removidos sem perder
+o identificador irreversível necessário para a supressão.
+
 ## Revisão humana
 
 Exigem aprovação humana:

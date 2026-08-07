@@ -47,6 +47,7 @@ vitrineflow/
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
 | Presença digital | http://localhost:8080/website-presence | Disponibilidade, nota técnica e evidências das checagens de website |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
+| Histórico de contatos | http://localhost:8080/contact-operations | Interações e bloqueios operacionais |
 | Retenção de dados | http://localhost:8080/swagger | Execução automática e rota manual protegida |
 | Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
 | n8n | http://localhost:5678 | Automações |
@@ -177,6 +178,11 @@ registra nota técnica de 0 a 100, condição mobile e evidências básicas de H
 estrutura, título, descrição, idioma, semântica e tempo de resposta. Destinos
 locais, privados ou reservados continuam bloqueados. A qualificação persistida
 reutiliza esses sinais automáticos antes de calcular a pontuação.
+
+O painel registra o histórico de contatos sem enviar mensagens. Um bloqueio
+manual exige motivo, revoga previews ativos e interrompe diagnóstico,
+qualificação e novas interações; o hash de supressão também impede que a mesma
+identidade seja reimportada.
 
 n8n:
 

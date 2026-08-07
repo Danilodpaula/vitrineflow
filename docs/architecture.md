@@ -34,6 +34,7 @@ Responsável por:
 - pontuação de oportunidades;
 - fila de aprovações humanas;
 - auditoria de decisões;
+- histórico de contatos e bloqueio transversal dos fluxos operacionais;
 - API consumida pelo painel e pelas automações.
 
 Tecnologia inicial: ASP.NET Core Web API com arquitetura modular. Não será dividido em microsserviços no MVP.
@@ -66,6 +67,8 @@ Telas previstas no MVP:
 - histórico de contato e bloqueios.
 
 O painel será a fonte completa de detalhes. Mensagens futuras pelo WhatsApp apresentarão somente resumos e links temporários.
+O registro de interações no painel não envia mensagens; integrações comerciais
+continuam separadas e só poderão atuar após consentimento e aprovação.
 
 ### Automações
 

@@ -148,6 +148,18 @@ app.MapGet("/previews/{token}", PreviewRepository.GetByTokenAsync)
     .WithTags("Private previews")
     .WithSummary("Returns non-sensitive content for a valid private preview token.");
 
+app.MapGet("/contact-operations", ContactOperationsRepository.ListAsync)
+    .WithTags("Contact operations")
+    .WithSummary("Lists contact history and operational suppression entries.");
+
+app.MapPost("/businesses/{businessId:guid}/contacts", ContactOperationsRepository.RecordAsync)
+    .WithTags("Contact operations")
+    .WithSummary("Records a contact event without sending any external message.");
+
+app.MapPost("/businesses/{businessId:guid}/block", ContactOperationsRepository.BlockAsync)
+    .WithTags("Contact operations")
+    .WithSummary("Stops new actions and stores a minimal suppression hash.");
+
 app.MapPost("/data-retention/run", async (
         HttpRequest httpRequest,
         IConfiguration configuration,

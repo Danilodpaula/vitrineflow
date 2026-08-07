@@ -26,6 +26,15 @@ public static class QualificationRepository
                 new[] { $"Business id: {businessId}" }));
         }
 
+        if (business.Value.Status == "blocked" || await ContactOperationsRepository.IsBlockedAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken))
+        {
+            return ContactOperationsRepository.BlockedResult(businessId);
+        }
+
         var canonicalInput = input with
         {
             LeadId = businessId.ToString(),
@@ -210,6 +219,15 @@ public static class QualificationRepository
 
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        if (await ContactOperationsRepository.IsBlockedAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken))
+        {
+            return ContactOperationsRepository.BlockedResult(businessId);
+        }
 
         Guid scoreId;
         LeadQualificationResult result;
@@ -438,6 +456,11 @@ public static class QualificationRepository
                 ORDER BY created_at DESC
                 LIMIT 1
             ) preview ON true
+            WHERE business.status <> 'blocked'
+              AND NOT EXISTS (
+                SELECT 1 FROM blocklist_entries block
+                WHERE block.business_id = business.id
+              )
             ORDER BY latest.scored_at DESC;
             """,
             connection);

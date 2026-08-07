@@ -74,6 +74,14 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
   empresa, somente após decisão humana `approved`.
 - `GET /previews/{token}`: entrega o conteúdo provisório enquanto o token estiver
   ativo e dentro da validade.
+- `GET /contact-operations`: lista negócios fictícios, até 20 interações recentes
+  por negócio e a lista de supressão operacional.
+- `POST /businesses/{id}/contacts`: registra uma interação manual auditada sem
+  enviar mensagens. Contatos de saída por WhatsApp exigem `whatsAppOptIn=true`;
+  recusas devem usar a rota de bloqueio.
+- `POST /businesses/{id}/block`: exige motivo, bloqueia novas interações,
+  qualificação e diagnóstico, remove o negócio das filas, revoga previews ativos
+  e grava um hash de supressão para impedir reimportação.
 - `POST /data-retention/run`: executa imediatamente a mesma política de retenção
   usada pelo worker automático; exige `X-VitrineFlow-Automation-Key`.
 
@@ -100,6 +108,11 @@ Os estados de contato reconhecidos são `attempted`, `sent`, `delivered`,
 `follow_up_sent`, `no_response`, `interested`, `opportunity`,
 `opportunity_interested`, `refused`, `opted_out` e `do_not_contact`. Estados
 desconhecidos não são excluídos automaticamente.
+
+Negócios bloqueados continuam visíveis no histórico administrativo, mas não
+podem receber novos registros de contato nem avançar nos fluxos operacionais.
+Estas rotas apenas registram decisões locais; nenhum provedor de comunicação é
+acionado por elas.
 
 Configure o intervalo, o lote e as janelas pelas variáveis `RETENTION_*` do
 `.env.example`. `RETENTION_ENABLED=false` desativa somente o worker; a rota

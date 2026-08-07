@@ -128,6 +128,11 @@ Movimento usa 120 ms rápido, 200 ms base e
   organiza nota de 0 a 100, classificação textual, estado mobile e critérios
   rastreáveis. Os critérios ficam em disclosure com alvo mínimo de 44 px; cada
   item apresenta símbolo, texto, pontos e justificativa, nunca somente cor.
+- Cartões de relacionamento: combinam linha do tempo e registro manual em duas
+  colunas no desktop e uma coluna até 780 px. Exibem estado textual de contato,
+  consentimento explícito para WhatsApp e retorno em `aria-live`; o bloqueio
+  fica em disclosure Danger, exige motivo e confirmação. A lista de supressão
+  mostra origem, motivo, data e hash sem depender apenas da cor.
 
 ## Acessibilidade
 
