@@ -74,6 +74,38 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
   empresa, somente após decisão humana `approved`.
 - `GET /previews/{token}`: entrega o conteúdo provisório enquanto o token estiver
   ativo e dentro da validade.
+- `POST /data-retention/run`: executa imediatamente a mesma política de retenção
+  usada pelo worker automático; exige `X-VitrineFlow-Automation-Key`.
+
+## Retenção automática
+
+O backend executa a política de `docs/data-governance.md` ao iniciar e repete a
+limpeza a cada 24 horas por padrão. Uma trava transacional impede duas execuções
+simultâneas. A limpeza ocorre em lotes e remove também as auditorias detalhadas
+associadas aos registros excluídos, mantendo apenas um log agregado da execução.
+Em recusas, um hash SHA-256 da identidade normalizada substitui os detalhes e
+permanece na lista de bloqueio para impedir uma nova abordagem.
+
+As janelas padrão são:
+
+- importado sem pontuação: 30 dias desde a última atualização;
+- qualificado sem contato: 90 dias desde a última pontuação ou revisão;
+- contato sem resposta: 90 dias desde o último contato;
+- oportunidade interessada: 180 dias desde o último contato;
+- recusa ou bloqueio: dados detalhados por até 30 dias;
+- preview privado: remoção no primeiro ciclo após `expires_at`, limitado a 30
+  dias na criação; o acesso é bloqueado imediatamente no vencimento.
+
+Os estados de contato reconhecidos são `attempted`, `sent`, `delivered`,
+`follow_up_sent`, `no_response`, `interested`, `opportunity`,
+`opportunity_interested`, `refused`, `opted_out` e `do_not_contact`. Estados
+desconhecidos não são excluídos automaticamente.
+
+Configure o intervalo, o lote e as janelas pelas variáveis `RETENTION_*` do
+`.env.example`. `RETENTION_ENABLED=false` desativa somente o worker; a rota
+manual continua disponível. A propagação para backups deve respeitar
+`RETENTION_BACKUP_PROPAGATION_DAYS` na política da infraestrutura de backup,
+pois o backend não apaga snapshots externos diretamente.
 
 As rotas de automação `POST /test-businesses`, `POST /businesses/import` e
 `POST /businesses/{id}/qualification` exigem o header

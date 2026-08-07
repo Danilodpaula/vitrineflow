@@ -41,6 +41,17 @@
 - dados detalhados de quem recusou: exclusão em até 30 dias;
 - backups: propagação da exclusão em até 30 dias.
 
+O backend aplica essas janelas ao iniciar e em ciclos diários, com execução
+manual protegida disponível para operação. Registros com estados de contato
+desconhecidos são preservados para revisão, evitando exclusões por inferência.
+Previews deixam de responder no instante do vencimento e são removidos no ciclo
+seguinte. A expiração de snapshots externos continua sendo responsabilidade da
+política de backup da infraestrutura.
+
+Antes de excluir os detalhes de uma recusa, o backend reduz a identidade
+normalizada a um hash SHA-256 sem reversão, preservado apenas para impedir nova
+importação e abordagem.
+
 ## Bloqueio operacional
 
 Quando houver pedido para não receber contato:

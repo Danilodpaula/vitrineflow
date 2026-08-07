@@ -71,6 +71,15 @@ services:
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       Preview__PublicBaseUrl: ${PREVIEW_BASE_URL:-http://localhost:4173}
       Preview__ExpirationDays: ${PREVIEW_EXPIRATION_DAYS:-30}
+      Retention__Enabled: ${RETENTION_ENABLED:-true}
+      Retention__ScanIntervalHours: ${RETENTION_SCAN_INTERVAL_HOURS:-24}
+      Retention__BatchSize: ${RETENTION_BATCH_SIZE:-500}
+      Retention__ImportedUnanalyzedDays: ${RETENTION_IMPORTED_UNANALYZED_DAYS:-30}
+      Retention__QualifiedUncontactedDays: ${RETENTION_QUALIFIED_UNCONTACTED_DAYS:-90}
+      Retention__ContactedNoResponseDays: ${RETENTION_CONTACTED_NO_RESPONSE_DAYS:-90}
+      Retention__InterestedOpportunityDays: ${RETENTION_INTERESTED_OPPORTUNITY_DAYS:-180}
+      Retention__RefusedDetailsDays: ${RETENTION_REFUSED_DETAILS_DAYS:-30}
+      Retention__BackupDeletionPropagationDays: ${RETENTION_BACKUP_PROPAGATION_DAYS:-30}
       Automation__ApiKey: ${VITRINEFLOW_AUTOMATION_API_KEY}
       TZ: ${APP_TIMEZONE:-America/Manaus}
     ports:

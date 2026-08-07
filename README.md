@@ -47,6 +47,7 @@ vitrineflow/
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
 | Presença digital | http://localhost:8080/website-presence | Disponibilidade, nota técnica e evidências das checagens de website |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
+| Retenção de dados | http://localhost:8080/swagger | Execução automática e rota manual protegida |
 | Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
 | n8n | http://localhost:5678 | Automações |
 | n8n health check | http://localhost:5678/healthz | Estado do n8n |

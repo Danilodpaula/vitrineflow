@@ -5,6 +5,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<WebsiteProbe>();
+builder.Services.AddHostedService<DataRetentionWorker>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -146,6 +147,20 @@ app.MapPost("/businesses/{businessId:guid}/previews", PreviewRepository.CreateAs
 app.MapGet("/previews/{token}", PreviewRepository.GetByTokenAsync)
     .WithTags("Private previews")
     .WithSummary("Returns non-sensitive content for a valid private preview token.");
+
+app.MapPost("/data-retention/run", async (
+        HttpRequest httpRequest,
+        IConfiguration configuration,
+        CancellationToken cancellationToken) =>
+    AutomationAuthorization.IsAuthorized(httpRequest, configuration)
+        ? Results.Ok(await DataRetentionRepository.RunAsync(
+            configuration,
+            DateTime.UtcNow,
+            "local-api",
+            cancellationToken))
+        : Results.Unauthorized())
+    .WithTags("Data retention")
+    .WithSummary("Runs the documented data-retention policy immediately.");
 
 app.MapGet("/health/database", async (IConfiguration configuration, CancellationToken cancellationToken) =>
 {

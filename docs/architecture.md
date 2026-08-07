@@ -74,11 +74,13 @@ O n8n será responsável por:
 - execuções diárias;
 - importação de fontes permitidas;
 - disparo de verificações;
-- expiração de leads e previews;
+- acionamento ou monitoramento da retenção quando necessário;
 - lembretes e aprovações futuras;
 - integração comercial após autorização.
 
-A lógica central e as decisões de segurança permanecerão no backend. O n8n não substituirá as regras de negócio.
+A lógica central e as decisões de segurança permanecerão no backend. O worker do
+backend aplica a expiração de leads e previews; o n8n não substituirá essas
+regras de negócio.
 
 ### Templates e previews
 
