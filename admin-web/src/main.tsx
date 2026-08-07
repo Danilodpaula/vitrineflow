@@ -121,6 +121,33 @@ type ContactOperations = {
   suppressionList: SuppressionEntry[];
 };
 
+type CriticalAction = 'contact' | 'proposal' | 'publication' | 'billing';
+type HumanDecisionValue = 'approved' | 'rejected' | 'deferred';
+
+type HumanDecision = {
+  id: string;
+  actionType: CriticalAction;
+  decision: HumanDecisionValue;
+  reason: string;
+  actor: string;
+  decidedAt: string;
+};
+
+type BusinessHumanDecisions = {
+  businessId: string;
+  businessName: string;
+  segment: string;
+  city: string | null;
+  state: string | null;
+  isBlocked: boolean;
+  decisions: HumanDecision[];
+};
+
+type HumanDecisions = {
+  requiredActions: CriticalAction[];
+  businesses: BusinessHumanDecisions[];
+};
+
 type LeadQualificationResult = {
   leadId: string;
   businessName: string;
@@ -268,6 +295,27 @@ const suppressionSourceLabels: Record<string, string> = {
   retention_policy: 'Política de retenção',
 };
 
+const criticalActionLabels: Record<CriticalAction, string> = {
+  contact: 'Primeiro contato',
+  proposal: 'Envio de proposta',
+  publication: 'Publicação',
+  billing: 'Cobrança',
+};
+
+const criticalActionDescriptions: Record<CriticalAction, string> = {
+  contact: 'Libera abordagens, acompanhamentos e reuniões registradas.',
+  proposal: 'Autoriza o envio de uma proposta comercial.',
+  publication: 'Autoriza tornar a versão aprovada publicamente acessível.',
+  billing: 'Autoriza iniciar qualquer cobrança ao negócio.',
+};
+
+const humanDecisionLabels: Record<HumanDecisionValue | 'pending', string> = {
+  approved: 'Aprovado',
+  rejected: 'Recusado',
+  deferred: 'Adiado',
+  pending: 'Pendente',
+};
+
 const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -281,32 +329,39 @@ function App() {
     businesses: [],
     suppressionList: [],
   });
+  const [humanDecisions, setHumanDecisions] = useState<HumanDecisions>({
+    requiredActions: ['contact', 'proposal', 'publication', 'billing'],
+    businesses: [],
+  });
   const [loadState, setLoadState] = useState<LoadState>('loading');
 
   const loadData = useCallback(async () => {
     try {
-      const [leadsResponse, queueResponse, websiteResponse, contactResponse] = await Promise.all([
+      const [leadsResponse, queueResponse, websiteResponse, contactResponse, decisionsResponse] = await Promise.all([
         fetch(`${apiUrl}/leads/qualification`),
         fetch(`${apiUrl}/preview-queue`),
         fetch(`${apiUrl}/website-presence`),
         fetch(`${apiUrl}/contact-operations`),
+        fetch(`${apiUrl}/human-decisions`),
       ]);
 
-      if (!leadsResponse.ok || !queueResponse.ok || !websiteResponse.ok || !contactResponse.ok) {
+      if (!leadsResponse.ok || !queueResponse.ok || !websiteResponse.ok || !contactResponse.ok || !decisionsResponse.ok) {
         throw new Error('API indisponível');
       }
 
-      const [qualifiedLeads, queuedLeads, websiteResults, contactResults] = await Promise.all([
+      const [qualifiedLeads, queuedLeads, websiteResults, contactResults, decisionResults] = await Promise.all([
         leadsResponse.json(),
         queueResponse.json(),
         websiteResponse.json(),
         contactResponse.json(),
+        decisionsResponse.json(),
       ]);
 
       setLeads(qualifiedLeads);
       setPreviewQueue(queuedLeads);
       setWebsitePresence(websiteResults);
       setContactOperations(contactResults);
+      setHumanDecisions(decisionResults);
       setLoadState('connected');
     } catch {
       setLoadState('unavailable');
@@ -325,8 +380,13 @@ function App() {
       previewQueue: previewQueue.length,
       verifiedWebsites: websitePresence.filter((item) => item.status === 'verified').length,
       blockedBusinesses: contactOperations.businesses.filter((item) => item.isBlocked).length,
+      authorizedActions: humanDecisions.businesses.reduce(
+        (total, business) => total + humanDecisions.requiredActions.filter((action) =>
+          business.decisions.find((decision) => decision.actionType === action)?.decision === 'approved').length,
+        0,
+      ),
     }),
-    [contactOperations, leads, previewQueue, websitePresence],
+    [contactOperations, humanDecisions, leads, previewQueue, websitePresence],
   );
 
   return (
@@ -377,6 +437,7 @@ function App() {
               <span className="chip">{metrics.previewQueue} em preview</span>
               <span className="chip">{metrics.verifiedWebsites} sites verificados</span>
               <span className="chip">{metrics.blockedBusinesses} bloqueios ativos</span>
+              <span className="chip">{metrics.authorizedActions} ações autorizadas</span>
             </div>
           </div>
         </aside>
@@ -416,6 +477,39 @@ function App() {
             </div>
           </section>
 
+          <section className="content-section" aria-labelledby="human-decisions-title">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow eyebrow--dark">Controle humano</p>
+                <h2 id="human-decisions-title">Aprovações antes da ação</h2>
+              </div>
+              <p>
+                Cada decisão é permanente no histórico. A aprovação mais recente controla contato, proposta, publicação e cobrança.
+              </p>
+            </div>
+
+            <div className="human-decision-list">
+              {humanDecisions.businesses.map((item) => (
+                <HumanDecisionCard
+                  key={item.businessId}
+                  item={item}
+                  requiredActions={humanDecisions.requiredActions}
+                  onChanged={loadData}
+                />
+              ))}
+
+              {loadState === 'connected' && humanDecisions.businesses.length === 0 && (
+                <div className="empty-state">
+                  <span className="empty-state-mark" aria-hidden="true" />
+                  <div>
+                    <strong>Nenhum negócio aguardando decisão</strong>
+                    <p>Os negócios fictícios importados aparecerão aqui.</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
           <section className="content-section" aria-labelledby="contacts-title">
             <div className="section-heading">
               <div>
@@ -428,9 +522,22 @@ function App() {
             </div>
 
             <div className="contact-operations-list">
-              {contactOperations.businesses.map((item) => (
-                <ContactOperationsCard key={item.businessId} item={item} onChanged={loadData} />
-              ))}
+              {contactOperations.businesses.map((item) => {
+                const decisionBusiness = humanDecisions.businesses.find(
+                  (business) => business.businessId === item.businessId,
+                );
+                const latestContactDecision = decisionBusiness?.decisions.find(
+                  (decision) => decision.actionType === 'contact',
+                );
+                return (
+                  <ContactOperationsCard
+                    key={item.businessId}
+                    item={item}
+                    contactAuthorized={latestContactDecision?.decision === 'approved'}
+                    onChanged={loadData}
+                  />
+                );
+              })}
 
               {loadState === 'connected' && contactOperations.businesses.length === 0 && (
                 <div className="empty-state">
@@ -537,11 +644,192 @@ function App() {
   );
 }
 
+function HumanDecisionCard({
+  item,
+  requiredActions,
+  onChanged,
+}: {
+  item: BusinessHumanDecisions;
+  requiredActions: CriticalAction[];
+  onChanged: () => Promise<void>;
+}) {
+  const approvedCount = requiredActions.filter((action) =>
+    item.decisions.find((decision) => decision.actionType === action)?.decision === 'approved').length;
+
+  return (
+    <article className="human-decision-card">
+      <header className="human-decision-card__header">
+        <div>
+          <p className="eyebrow eyebrow--dark">{item.segment}</p>
+          <h3>{item.businessName}</h3>
+          <p>{[item.city, item.state].filter(Boolean).join(' · ') || 'Localidade não informada'}</p>
+        </div>
+        <span className={`decision-progress${item.isBlocked ? ' decision-progress--blocked' : ''}`}>
+          {item.isBlocked ? 'Operação bloqueada' : `${approvedCount} de ${requiredActions.length} aprovadas`}
+        </span>
+      </header>
+
+      <div className="human-action-grid">
+        {requiredActions.map((action) => (
+          <HumanDecisionAction
+            key={action}
+            businessId={item.businessId}
+            actionType={action}
+            decisions={item.decisions.filter((decision) => decision.actionType === action)}
+            isBlocked={item.isBlocked}
+            onChanged={onChanged}
+          />
+        ))}
+      </div>
+    </article>
+  );
+}
+
+function HumanDecisionAction({
+  businessId,
+  actionType,
+  decisions,
+  isBlocked,
+  onChanged,
+}: {
+  businessId: string;
+  actionType: CriticalAction;
+  decisions: HumanDecision[];
+  isBlocked: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState<HumanDecisionValue | null>(null);
+  const [feedback, setFeedback] = useState('');
+  const latest = decisions[0];
+  const status = latest?.decision ?? 'pending';
+
+  async function recordDecision(decision: HumanDecisionValue) {
+    const normalizedReason = reason.trim();
+    if (normalizedReason.length < 5) {
+      setFeedback('Registre um motivo com pelo menos 5 caracteres.');
+      return;
+    }
+
+    if (!window.confirm(`${humanDecisionLabels[decision]} — ${criticalActionLabels[actionType]}?`)) {
+      return;
+    }
+
+    setSubmitting(decision);
+    setFeedback('');
+    try {
+      const response = await fetch(`${apiUrl}/businesses/${businessId}/human-decisions/${actionType}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, reason: normalizedReason }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.message ?? result?.title ?? 'Não foi possível registrar a decisão.');
+      }
+
+      setReason('');
+      setFeedback('Decisão persistida e auditada.');
+      await onChanged();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Não foi possível registrar a decisão.');
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  return (
+    <details className={`human-action human-action--${status}`}>
+      <summary>
+        <span>
+          <strong>{criticalActionLabels[actionType]}</strong>
+          <small>{criticalActionDescriptions[actionType]}</small>
+        </span>
+        <span className={`human-action-status human-action-status--${status}`}>
+          {humanDecisionLabels[status]}
+        </span>
+      </summary>
+
+      <div className="human-action__content">
+        {latest ? (
+          <p className="human-decision-latest">
+            <strong>{latest.actor}</strong> · {dateTimeFormatter.format(new Date(latest.decidedAt))}<br />
+            {latest.reason}
+          </p>
+        ) : (
+          <p className="human-decision-latest">Nenhuma decisão persistida.</p>
+        )}
+
+        {!isBlocked && (
+          <>
+            <label className="operation-field">
+              <span>Motivo da nova decisão</span>
+              <textarea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                minLength={5}
+                maxLength={500}
+                placeholder="Registre evidências, limites e contexto."
+                disabled={submitting !== null}
+              />
+            </label>
+            <div className="human-decision-actions">
+              <button
+                className="button button--primary"
+                type="button"
+                onClick={() => void recordDecision('approved')}
+                disabled={submitting !== null}
+              >
+                {submitting === 'approved' ? 'Aprovando…' : 'Aprovar'}
+              </button>
+              <button
+                className="button button--secondary"
+                type="button"
+                onClick={() => void recordDecision('deferred')}
+                disabled={submitting !== null}
+              >
+                {submitting === 'deferred' ? 'Adiando…' : 'Adiar'}
+              </button>
+              <button
+                className="button button--danger"
+                type="button"
+                onClick={() => void recordDecision('rejected')}
+                disabled={submitting !== null}
+              >
+                {submitting === 'rejected' ? 'Recusando…' : 'Recusar'}
+              </button>
+            </div>
+          </>
+        )}
+
+        {decisions.length > 1 && (
+          <details className="human-decision-history">
+            <summary>Ver {decisions.length - 1} decisões anteriores</summary>
+            <ol>
+              {decisions.slice(1).map((decision) => (
+                <li key={decision.id}>
+                  <strong>{humanDecisionLabels[decision.decision]}</strong>
+                  <span>{decision.reason}</span>
+                  <time dateTime={decision.decidedAt}>{dateTimeFormatter.format(new Date(decision.decidedAt))}</time>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+
+        <p className="review-feedback" aria-live="polite">{feedback}</p>
+      </div>
+    </details>
+  );
+}
+
 function ContactOperationsCard({
   item,
+  contactAuthorized,
   onChanged,
 }: {
   item: BusinessContact;
+  contactAuthorized: boolean;
   onChanged: () => Promise<void>;
 }) {
   const [contactType, setContactType] = useState('outreach');
@@ -555,6 +843,8 @@ function ContactOperationsCard({
   const [feedback, setFeedback] = useState('');
 
   const requiresWhatsAppOptIn = channel === 'whatsapp' && contactType !== 'inbound';
+  const requiresHumanApproval = ['outreach', 'follow_up', 'meeting'].includes(contactType);
+  const contactGateOpen = !requiresHumanApproval || contactAuthorized;
 
   async function recordContact(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -748,7 +1038,19 @@ function ContactOperationsCard({
                 </label>
               )}
 
-              <button className="button button--primary operation-field--wide" type="submit" disabled={submitting}>
+              {!contactGateOpen && (
+                <p className="approval-required operation-field--wide" role="status">
+                  Uma aprovação humana persistida para primeiro contato é obrigatória.
+                  {' '}<a href="#human-decisions-title">Revisar aprovação</a>
+                </p>
+              )}
+
+              <button
+                className="button button--primary operation-field--wide"
+                type="submit"
+                disabled={submitting || !contactGateOpen}
+                title={contactGateOpen ? undefined : 'Aprovação humana de contato pendente.'}
+              >
                 {submitting ? 'Registrando…' : 'Registrar interação'}
               </button>
             </form>

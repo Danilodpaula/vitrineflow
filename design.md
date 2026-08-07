@@ -133,6 +133,12 @@ Movimento usa 120 ms rápido, 200 ms base e
   consentimento explícito para WhatsApp e retorno em `aria-live`; o bloqueio
   fica em disclosure Danger, exige motivo e confirmação. A lista de supressão
   mostra origem, motivo, data e hash sem depender apenas da cor.
+- Cartões de controle humano: exibem quatro gates em grade de duas colunas no
+  desktop e uma coluna até 780 px. Cada gate usa disclosure com estado textual,
+  motivo e histórico; aprovar é a única ação Primary, adiar é Secondary e
+  recusar usa Danger. Novas decisões exigem motivo, confirmação e retorno em
+  `aria-live`. Estados pendente, aprovado, adiado e recusado nunca dependem
+  somente da cor.
 
 ## Acessibilidade
 

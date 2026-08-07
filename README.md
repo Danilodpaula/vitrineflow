@@ -48,6 +48,7 @@ vitrineflow/
 | Presença digital | http://localhost:8080/website-presence | Disponibilidade, nota técnica e evidências das checagens de website |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
 | Histórico de contatos | http://localhost:8080/contact-operations | Interações e bloqueios operacionais |
+| Decisões humanas | http://localhost:8080/human-decisions | Gates persistidos para ações críticas |
 | Retenção de dados | http://localhost:8080/swagger | Execução automática e rota manual protegida |
 | Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
 | n8n | http://localhost:5678 | Automações |
@@ -183,6 +184,12 @@ O painel registra o histórico de contatos sem enviar mensagens. Um bloqueio
 manual exige motivo, revoga previews ativos e interrompe diagnóstico,
 qualificação e novas interações; o hash de supressão também impede que a mesma
 identidade seja reimportada.
+
+Contato, proposta, publicação e cobrança possuem aprovações independentes e
+append-only. A decisão mais recente controla cada gate; abordagens,
+acompanhamentos e reuniões são recusados pela API sem uma aprovação de contato
+persistida anteriormente. Os demais gates ficam prontos para as integrações
+externas futuras, que não fazem parte deste estágio local.
 
 n8n:
 

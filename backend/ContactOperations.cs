@@ -265,6 +265,12 @@ public static class ContactOperationsRepository
                 errors));
         }
 
+        var contactType = ContactOperationPolicy.Normalize(request.ContactType);
+        var channel = ContactOperationPolicy.Normalize(request.Channel);
+        var status = ContactOperationPolicy.Normalize(request.Status);
+        var occurredAt = request.OccurredAt?.ToUniversalTime() ?? now;
+        var summary = request.Summary.Trim();
+
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var businessState = await FindBusinessStateAsync(connection, transaction, businessId, cancellationToken);
@@ -281,12 +287,24 @@ public static class ContactOperationsRepository
             return BlockedResult(businessId);
         }
 
+        if (HumanDecisionPolicy.RequiresApprovalForContactType(contactType))
+        {
+            var latestDecision = await HumanDecisionRepository.ReadLatestAsync(
+                connection,
+                transaction,
+                businessId,
+                "contact",
+                cancellationToken);
+            if (!HumanDecisionPolicy.IsAuthorized(latestDecision, occurredAt))
+            {
+                return HumanDecisionRepository.ApprovalRequiredResult(
+                    businessId,
+                    "contact",
+                    latestDecision);
+            }
+        }
+
         var contactId = Guid.NewGuid();
-        var contactType = ContactOperationPolicy.Normalize(request.ContactType);
-        var channel = ContactOperationPolicy.Normalize(request.Channel);
-        var status = ContactOperationPolicy.Normalize(request.Status);
-        var occurredAt = request.OccurredAt?.ToUniversalTime() ?? now;
-        var summary = request.Summary.Trim();
         const string actor = "danilo";
 
         await using (var command = new NpgsqlCommand(
@@ -584,7 +602,8 @@ public static class ContactOperationsRepository
                 LIMIT 1
             ) blocked ON true
             WHERE business.id = @businessId
-              AND business.is_fictitious = true;
+              AND business.is_fictitious = true
+            FOR UPDATE OF business;
             """,
             connection,
             transaction);

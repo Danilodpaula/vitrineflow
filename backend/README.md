@@ -78,10 +78,19 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
   por negócio e a lista de supressão operacional.
 - `POST /businesses/{id}/contacts`: registra uma interação manual auditada sem
   enviar mensagens. Contatos de saída por WhatsApp exigem `whatsAppOptIn=true`;
-  recusas devem usar a rota de bloqueio.
+  recusas devem usar a rota de bloqueio. Abordagens, acompanhamentos e reuniões
+  exigem aprovação humana de contato persistida antes de `occurredAt`.
 - `POST /businesses/{id}/block`: exige motivo, bloqueia novas interações,
   qualificação e diagnóstico, remove o negócio das filas, revoga previews ativos
   e grava um hash de supressão para impedir reimportação.
+- `GET /human-decisions`: lista o histórico recente de decisões para primeiro
+  contato, proposta, publicação e cobrança por negócio.
+- `POST /businesses/{id}/human-decisions/{actionType}`: persiste de forma
+  append-only uma decisão `approved`, `rejected` ou `deferred`, sempre com
+  motivo, autor, data e auditoria.
+- `GET /businesses/{id}/action-gates/{actionType}`: informa se a decisão mais
+  recente autoriza a ação. Integrações futuras de proposta, publicação e
+  cobrança devem consultar o mesmo gate antes de qualquer efeito externo.
 - `POST /data-retention/run`: executa imediatamente a mesma política de retenção
   usada pelo worker automático; exige `X-VitrineFlow-Automation-Key`.
 
@@ -113,6 +122,10 @@ Negócios bloqueados continuam visíveis no histórico administrativo, mas não
 podem receber novos registros de contato nem avançar nos fluxos operacionais.
 Estas rotas apenas registram decisões locais; nenhum provedor de comunicação é
 acionado por elas.
+
+Uma aprovação nunca autoriza ações retroativas. A decisão mais recente governa
+o gate: uma recusa ou um adiamento posterior interrompe imediatamente novas
+ações, sem apagar o histórico anterior.
 
 Configure o intervalo, o lote e as janelas pelas variáveis `RETENTION_*` do
 `.env.example`. `RETENTION_ENABLED=false` desativa somente o worker; a rota

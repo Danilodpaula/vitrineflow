@@ -20,6 +20,8 @@ flowchart LR
     Q --> P
     H -->|Aprovar contato| E[Fluxo comercial controlado]
     E --> D
+    H -->|Aprovar proposta, publicação ou cobrança| K[Gates operacionais]
+    K --> D
 ```
 
 ## Componentes
@@ -35,6 +37,7 @@ Responsável por:
 - fila de aprovações humanas;
 - auditoria de decisões;
 - histórico de contatos e bloqueio transversal dos fluxos operacionais;
+- decisões humanas append-only e gates para ações críticas;
 - API consumida pelo painel e pelas automações.
 
 Tecnologia inicial: ASP.NET Core Web API com arquitetura modular. Não será dividido em microsserviços no MVP.
@@ -69,6 +72,9 @@ Telas previstas no MVP:
 O painel será a fonte completa de detalhes. Mensagens futuras pelo WhatsApp apresentarão somente resumos e links temporários.
 O registro de interações no painel não envia mensagens; integrações comerciais
 continuam separadas e só poderão atuar após consentimento e aprovação.
+O backend centraliza gates de contato, proposta, publicação e cobrança. A
+decisão mais recente governa cada ação e permanece auditável; integrações não
+devem reproduzir essa regra fora da API.
 
 ### Automações
 

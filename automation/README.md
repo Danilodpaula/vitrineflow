@@ -31,6 +31,12 @@ local são rejeitadas pela API antes da persistência. O
 arquivo não contém credenciais, vem inativo e mantém as confirmações humanas
 como `false`, portanto nunca libera automaticamente um preview.
 
+Antes de qualquer integração futura executar primeiro contato, proposta,
+publicação ou cobrança, o workflow deverá consultar
+`GET /businesses/{id}/action-gates/{actionType}` e prosseguir somente com
+`authorized: true`. O n8n não cria aprovações nem substitui a decisão humana
+persistida no backend.
+
 Importe no ambiente local com:
 
 ```powershell

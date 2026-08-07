@@ -31,6 +31,13 @@ Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou
   de preview após o registro auditado.
 - O painel lista o histórico de relacionamento, registra interações manuais sem
   enviar mensagens e exige consentimento explícito nos registros de WhatsApp.
+- O painel mantém gates independentes para primeiro contato, proposta,
+  publicação e cobrança. Cada aprovação, recusa ou adiamento exige motivo e
+  confirmação, preserva o histórico e substitui somente o estado operacional
+  mais recente.
+- Abordagem, acompanhamento e reunião ficam desabilitados enquanto o gate de
+  contato não estiver aprovado; contatos recebidos e notas continuam
+  registráveis sem criar aprovações retroativas.
 - O bloqueio operacional exige motivo e confirmação, revoga previews ativos e
   impede novas etapas para o negócio; a lista de supressão permanece visível
   com identificadores irreversíveis.
