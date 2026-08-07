@@ -160,6 +160,18 @@ app.MapPost("/businesses/{businessId:guid}/block", ContactOperationsRepository.B
     .WithTags("Contact operations")
     .WithSummary("Stops new actions and stores a minimal suppression hash.");
 
+app.MapGet("/human-decisions", HumanDecisionRepository.ListAsync)
+    .WithTags("Human decisions")
+    .WithSummary("Lists persisted human decisions for every critical operational action.");
+
+app.MapPost("/businesses/{businessId:guid}/human-decisions/{actionType}", HumanDecisionRepository.RecordAsync)
+    .WithTags("Human decisions")
+    .WithSummary("Persists an append-only approval, rejection or deferral with a required reason.");
+
+app.MapGet("/businesses/{businessId:guid}/action-gates/{actionType}", HumanDecisionRepository.GetGateAsync)
+    .WithTags("Human decisions")
+    .WithSummary("Checks whether the latest persisted decision authorizes a critical action.");
+
 app.MapPost("/data-retention/run", async (
         HttpRequest httpRequest,
         IConfiguration configuration,

@@ -85,6 +85,14 @@ Exigem aprovação humana:
 
 No futuro, essas decisões poderão chegar ao WhatsApp pessoal do administrador com resumo, nota de 0 a 5 e ações de aprovar, recusar ou adiar. Os detalhes completos permanecerão em painel autenticado.
 
+No MVP local, primeiro contato, proposta, publicação e cobrança usam gates
+independentes. Cada decisão é append-only e registra ação, resultado, motivo,
+autor e data. Somente a decisão mais recente pode autorizar a ação, e a
+aprovação precisa ser anterior ao evento. Recusas e adiamentos fecham o gate
+sem apagar o histórico. Abordagens, acompanhamentos e reuniões já aplicam essa
+verificação diretamente; integrações futuras devem consultar o mesmo gate antes
+de proposta, publicação ou cobrança.
+
 ## Abordagem comercial
 
 - primeiro contato frio: e-mail personalizado e de baixo volume;
