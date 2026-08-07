@@ -46,6 +46,28 @@ e centraliza tokens, movimento reduzido, revelações únicas, mudanças de esta
 e feedback de controles. Templates React futuros devem seguir o adaptador
 `motion/react` documentado, sem forçar React nos templates estáticos.
 
+## Testes de qualidade
+
+O gate automatizado cobre os critérios obrigatórios do preview:
+
+- responsividade em Chromium desktop e mobile, incluindo overflow horizontal e
+  tamanho mínimo da ação principal;
+- links internos e destinos existentes;
+- acessibilidade WCAG A e AA com axe;
+- desempenho, acessibilidade e boas práticas com Lighthouse CI;
+- proteções de preview privado, incluindo `noindex` e formulário desativado.
+
+Execute localmente:
+
+```bash
+npm ci
+npx playwright install chromium
+npm test
+```
+
+Os testes usam um servidor e dados fictícios próprios; não dependem do banco nem
+de fixtures com dados reais.
+
 ### Adaptação futura da identidade visual
 
 A camada visual usa tokens `--brand-primary`, `--brand-secondary`,

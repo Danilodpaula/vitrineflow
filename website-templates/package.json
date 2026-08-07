@@ -1,0 +1,17 @@
+{
+  "name": "vitrineflow-website-templates",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:e2e && npm run test:lighthouse",
+    "test:e2e": "playwright test",
+    "test:lighthouse": "node tests/lighthouse.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.12.1",
+    "@playwright/test": "1.62.1",
+    "chrome-launcher": "1.2.1",
+    "lighthouse": "13.4.1"
+  }
+}
