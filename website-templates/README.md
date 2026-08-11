@@ -51,9 +51,11 @@ e feedback de controles. Templates React futuros devem seguir o adaptador
 O gate automatizado cobre os critérios obrigatórios do preview:
 
 - responsividade em Chromium desktop e mobile, incluindo overflow horizontal e
-  tamanho mínimo da ação principal;
+  alvos interativos mínimos de 44 px;
 - links internos e destinos existentes;
 - acessibilidade WCAG A e AA com axe;
+- navegação por teclado, foco visível e preferência de movimento reduzido;
+- ausência de erros de console e exceções de página;
 - desempenho, acessibilidade e boas práticas com Lighthouse CI;
 - proteções de preview privado, incluindo `noindex` e formulário desativado.
 

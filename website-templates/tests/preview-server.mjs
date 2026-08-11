@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const publicRoot = join(root, 'public');
 const sharedRoot = join(root, 'shared');
 const port = Number(process.env.PORT ?? 4174);
+const host = process.env.HOST ?? '127.0.0.1';
 
 const previewFixture = {
   notice: 'Conteúdo provisório sujeito à aprovação da empresa.',
@@ -92,8 +93,8 @@ const server = createServer(async (request, response) => {
   await sendFile(request, response, filePath);
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Preview test server listening on http://127.0.0.1:${port}`);
+server.listen(port, host, () => {
+  console.log(`Preview test server listening on http://${host}:${port}`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
