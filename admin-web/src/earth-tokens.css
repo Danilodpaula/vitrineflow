@@ -1084,6 +1084,22 @@ a {
   font-size: var(--text-lg);
 }
 
+.preview-control__summary {
+  min-width: 0;
+}
+
+.preview-control__title,
+.preview-control__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.preview-control__actions {
+  justify-content: flex-end;
+}
+
 .preview-control > div > p:last-child {
   margin-top: var(--space-1);
   color: var(--color-text-muted);
@@ -1101,6 +1117,20 @@ a {
   grid-column: 1 / -1;
 }
 
+.preview-review-field {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.preview-review-field textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
 .review-status {
   min-height: 32px;
   padding: var(--space-1) var(--space-3);
@@ -1109,7 +1139,7 @@ a {
   background: var(--color-surface-raised);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .review-status--approved {
@@ -1122,6 +1152,24 @@ a {
   border-color: var(--color-danger-border);
   background: var(--color-danger-soft);
   color: var(--color-danger);
+}
+
+.review-status--preview-approved {
+  border-color: var(--leaf-200);
+  background: var(--color-accent-soft);
+  color: var(--color-success);
+}
+
+.review-status--preview-rejected {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.review-status--preview-expired {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
 }
 
 .review-status--deferred {
@@ -2418,6 +2466,11 @@ a {
   .preview-control {
     grid-template-columns: 1fr;
     align-items: stretch;
+  }
+
+  .preview-control__actions {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .badge-group {

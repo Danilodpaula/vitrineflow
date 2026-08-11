@@ -54,6 +54,9 @@ Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou
 - Aprovar, recusar e adiar devem registrar usuário, data e motivo.
 - O painel executa essas três decisões pela API, exige motivo e atualiza a fila
   de preview após o registro auditado.
+- O controle de preview mostra rascunho, pronto, aprovado, recusado e expirado,
+  exige motivo para aprovar ou recusar e revoga o link imediatamente após uma
+  recusa. Versões substituídas permanecem identificadas no histórico.
 - O painel lista o histórico de relacionamento, registra interações manuais sem
   enviar mensagens e exige consentimento explícito nos registros de WhatsApp.
 - O painel mantém gates independentes para primeiro contato, proposta,

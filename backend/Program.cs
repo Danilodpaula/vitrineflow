@@ -397,6 +397,11 @@ app.MapGet("/previews/{token}", PreviewRepository.GetByTokenAsync)
     .WithTags("Private previews")
     .WithSummary("Returns non-sensitive content for a valid private preview token.");
 
+app.MapPost("/previews/{previewId:guid}/review", PreviewRepository.ReviewAsync)
+    .RequireAuthorization()
+    .WithTags("Private previews")
+    .WithSummary("Approves a ready preview or rejects it and revokes its access token.");
+
 app.MapGet("/contact-operations", ContactOperationsRepository.ListAsync)
     .RequireAuthorization()
     .WithTags("Contact operations")

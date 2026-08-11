@@ -429,9 +429,9 @@ public static class ContactOperationsRepository
                 WHERE id = @businessId;
 
                 UPDATE previews
-                SET status = 'revoked'
+                SET status = 'rejected', updated_at = @blockedAt
                 WHERE business_id = @businessId
-                  AND status = 'active';
+                  AND status IN ('ready', 'approved');
                 """,
                 connection,
                 transaction))
@@ -459,9 +459,9 @@ public static class ContactOperationsRepository
             WHERE id = @businessId;
 
             UPDATE previews
-            SET status = 'revoked'
+            SET status = 'rejected', updated_at = @blockedAt
             WHERE business_id = @businessId
-              AND status = 'active';
+              AND status IN ('ready', 'approved');
 
             DELETE FROM blocklist_entries
             WHERE business_id = @businessId;

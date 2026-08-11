@@ -56,6 +56,8 @@ public static class QualificationRepository
             SourceName = business.Value.SourceName,
             BusinessStatus = business.Value.Status
         };
+        var scoreId = Guid.NewGuid();
+        var evaluatedAt = DateTime.UtcNow;
 
         await using (var command = new NpgsqlCommand(
             """
@@ -89,7 +91,7 @@ public static class QualificationRepository
             connection,
             transaction))
         {
-            command.Parameters.AddWithValue("id", Guid.NewGuid());
+            command.Parameters.AddWithValue("id", scoreId);
             command.Parameters.AddWithValue("businessId", businessId);
             command.Parameters.AddWithValue("investmentCapacityScore", result.InvestmentCapacity.Score);
             command.Parameters.AddWithValue("digitalNeedScore", result.DigitalNeed.Score);
@@ -103,6 +105,22 @@ public static class QualificationRepository
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        int supersededPreviews;
+        await using (var command = new NpgsqlCommand(
+            """
+            UPDATE previews
+            SET status = 'superseded', updated_at = @evaluatedAt
+            WHERE business_id = @businessId
+              AND status IN ('ready', 'approved');
+            """,
+            connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue("businessId", businessId);
+            command.Parameters.AddWithValue("evaluatedAt", evaluatedAt);
+            supersededPreviews = await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using (var command = new NpgsqlCommand(
             """
             INSERT INTO audit_logs (id, entity_type, entity_id, action, actor, details)
@@ -114,8 +132,10 @@ public static class QualificationRepository
                 'local-api',
                 jsonb_build_object(
                     'rule_version', @ruleVersion,
+                    'lead_score_id', @scoreId,
                     'final_score', @finalScore,
-                    'decision', @decision
+                    'decision', @decision,
+                    'superseded_previews', @supersededPreviews
                 )
             );
             """,
@@ -125,8 +145,10 @@ public static class QualificationRepository
             command.Parameters.AddWithValue("id", Guid.NewGuid());
             command.Parameters.AddWithValue("businessId", businessId);
             command.Parameters.AddWithValue("ruleVersion", RuleVersion);
+            command.Parameters.AddWithValue("scoreId", scoreId);
             command.Parameters.AddWithValue("finalScore", result.FinalScore);
             command.Parameters.AddWithValue("decision", result.Decision.Action);
+            command.Parameters.AddWithValue("supersededPreviews", supersededPreviews);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -220,6 +242,23 @@ public static class QualificationRepository
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
+        await using (var command = new NpgsqlCommand(
+            "SELECT id FROM businesses WHERE id = @businessId FOR UPDATE;",
+            connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue("businessId", businessId);
+            if (await command.ExecuteScalarAsync(cancellationToken) is null)
+            {
+                return Results.NotFound(new ApiError(
+                    "qualification_not_found",
+                    "No persisted qualification was found for the provided business.",
+                    new[] { $"Business id: {businessId}" }));
+            }
+        }
+
+        // Read mutable child rows only after acquiring the business lock. This
+        // ensures a fresh READ COMMITTED snapshot after any concurrent writer.
         if (await ContactOperationsRepository.IsBlockedAsync(
             connection,
             transaction,
@@ -230,14 +269,14 @@ public static class QualificationRepository
         }
 
         Guid scoreId;
-        LeadQualificationResult result;
+        string? serializedResult;
         await using (var command = new NpgsqlCommand(
             """
             SELECT id, result::text
             FROM lead_scores
             WHERE business_id = @businessId
               AND result IS NOT NULL
-            ORDER BY scored_at DESC
+            ORDER BY scored_at DESC, id DESC
             LIMIT 1;
             """,
             connection,
@@ -254,9 +293,11 @@ public static class QualificationRepository
             }
 
             scoreId = reader.GetGuid(0);
-            result = JsonSerializer.Deserialize<LeadQualificationResult>(reader.GetString(1), JsonOptions)
-                ?? throw new InvalidOperationException("Stored qualification result is invalid.");
+            serializedResult = reader.GetString(1);
         }
+
+        var result = JsonSerializer.Deserialize<LeadQualificationResult>(serializedResult, JsonOptions)
+            ?? throw new InvalidOperationException("Stored qualification result is invalid.");
 
         if (decision == "approved" && !CanBeApproved(result))
         {
@@ -294,13 +335,14 @@ public static class QualificationRepository
             await using var command = new NpgsqlCommand(
                 """
                 UPDATE previews
-                SET status = 'revoked'
+                SET status = 'rejected', updated_at = @reviewedAt
                 WHERE business_id = @businessId
-                  AND status = 'active';
+                  AND status IN ('ready', 'approved');
                 """,
                 connection,
                 transaction);
             command.Parameters.AddWithValue("businessId", businessId);
+            command.Parameters.AddWithValue("reviewedAt", review.ReviewedAt);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -432,7 +474,7 @@ public static class QualificationRepository
                 SELECT DISTINCT ON (business_id) id, business_id, scored_at, result
                 FROM lead_scores
                 WHERE result IS NOT NULL
-                ORDER BY business_id, scored_at DESC
+                ORDER BY business_id, scored_at DESC, id DESC
             ) latest
             INNER JOIN businesses business ON business.id = latest.business_id
             LEFT JOIN LATERAL (
@@ -446,14 +488,14 @@ public static class QualificationRepository
                 SELECT decision, reason, actor, reviewed_at
                 FROM qualification_reviews
                 WHERE lead_score_id = latest.id
-                ORDER BY reviewed_at DESC
+                ORDER BY reviewed_at DESC, id DESC
                 LIMIT 1
             ) review ON true
             LEFT JOIN LATERAL (
                 SELECT id, token, template_key, status, created_at, expires_at
                 FROM previews
                 WHERE business_id = latest.business_id
-                ORDER BY created_at DESC
+                ORDER BY version DESC, created_at DESC, id DESC
                 LIMIT 1
             ) preview ON true
             WHERE business.status <> 'blocked'
@@ -538,7 +580,8 @@ public static class QualificationRepository
                 LIMIT 1
             ) source ON true
             WHERE business.id = @businessId
-              AND business.is_fictitious = true;
+              AND business.is_fictitious = true
+            FOR UPDATE OF business;
             """,
             connection,
             transaction);

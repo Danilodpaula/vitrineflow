@@ -260,7 +260,7 @@ public sealed class LeadQualificationEngineTests
             Guid.NewGuid(),
             token,
             "climatizacao-v1",
-            "active",
+            "ready",
             DateTime.UtcNow.AddDays(-2),
             DateTime.UtcNow.AddDays(-1));
 

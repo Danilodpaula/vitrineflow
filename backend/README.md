@@ -85,7 +85,15 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `POST /businesses/{id}/previews`: gera ou devolve o preview privado ativo da
   empresa, somente após decisão humana `approved`.
 - `GET /previews/{token}`: entrega o conteúdo provisório enquanto o token estiver
-  ativo e dentro da validade.
+  pronto ou aprovado e dentro da validade. A resposta usa `noindex` e
+  `Cache-Control: no-store`; links inválidos retornam uma mensagem segura sem
+  revelar se existe um negócio associado.
+- `POST /previews/{id}/review`: aprova um preview pronto ou o recusa, revogando
+  imediatamente o token. A decisão exige motivo, autenticação administrativa e
+  fica registrada na auditoria.
+- O painel apresenta os estados `draft`, `ready`, `approved`, `rejected` e o
+  estado derivado `expired`. Versões antigas permanecem como `superseded` para
+  preservar o histórico sem manter o acesso público.
 - `GET /contact-operations`: lista negócios fictícios, até 20 interações recentes
   por negócio e a lista de supressão operacional.
 - `POST /businesses/{id}/contacts`: registra uma interação manual auditada sem
