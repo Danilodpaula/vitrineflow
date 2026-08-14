@@ -8,7 +8,7 @@ RUN dotnet restore --locked-mode
 COPY . ./
 RUN dotnet publish -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-alpine-extra AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra AS runtime
 WORKDIR /app
 
 RUN addgroup -S vitrineflow \
