@@ -10,7 +10,7 @@ RUN dotnet publish VitrineFlow.CnpjEtl.csproj \
     --output /app/publish \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/runtime:8.0@sha256:a27922704a14d6d1ce103697aa3efa885902db33651b41a84ad1594fdf5be66e AS final
+FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:acad02eb5c4fbf57d15296f9c08d56cd4036e915bdae5b4dd48a06523d452617 AS final
 WORKDIR /app
 COPY --from=build /app/publish ./
 USER $APP_UID
