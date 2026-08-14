@@ -292,6 +292,21 @@ docker compose exec postgres psql -U vitrineflow -d vitrineflow
 docker volume ls | grep vitrineflow
 ```
 
+### Atualizar dependências .NET
+
+Uma atualização de pacote pode alterar também o grafo transitivo dos projetos
+de teste. Depois de modificar qualquer `PackageReference` — inclusive em um PR
+do Dependabot — regenere e valide todos os locks da solução antes do commit:
+
+```powershell
+dotnet restore VitrineFlow.sln --force-evaluate
+dotnet restore VitrineFlow.sln --locked-mode
+git diff -- '**/packages.lock.json'
+```
+
+Inclua no mesmo commit todos os `packages.lock.json` modificados. O CI mantém o
+restore em modo bloqueado para impedir que um lock consumidor fique obsoleto.
+
 ## Segurança
 
 Nunca envie para o Git:

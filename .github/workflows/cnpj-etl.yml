@@ -46,3 +46,5 @@ jobs:
         run: dotnet build infrastructure/cnpj-etl/VitrineFlow.CnpjEtl.csproj --configuration Release --no-restore
       - name: Run ETL tests
         run: dotnet test infrastructure/cnpj-etl.Tests/VitrineFlow.CnpjEtl.Tests.csproj --configuration Release --no-restore
+      - name: Build ETL image
+        run: docker build --tag vitrineflow-cnpj-etl:test infrastructure/cnpj-etl
