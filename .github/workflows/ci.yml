@@ -36,12 +36,14 @@ jobs:
             website-templates/package-lock.json
       - name: Audit NuGet dependencies
         run: |
-          dotnet restore backend.Tests/VitrineFlow.Tests.csproj --locked-mode
+          dotnet restore VitrineFlow.sln --locked-mode
           dotnet list backend/VitrineFlow.Api.csproj package --vulnerable --include-transitive
           dotnet list backend.Tests/VitrineFlow.Tests.csproj package --vulnerable --include-transitive
-      - name: Audit admin runtime dependencies
+          dotnet list infrastructure/cnpj-etl/VitrineFlow.CnpjEtl.csproj package --vulnerable --include-transitive
+          dotnet list infrastructure/cnpj-etl.Tests/VitrineFlow.CnpjEtl.Tests.csproj package --vulnerable --include-transitive
+      - name: Audit admin dependencies
         working-directory: admin-web
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=high
       - name: Audit preview test dependencies
         working-directory: website-templates
         run: npm audit --audit-level=high
@@ -69,11 +71,17 @@ jobs:
           cache-dependency-path: |
             backend/packages.lock.json
             backend.Tests/packages.lock.json
-      - run: dotnet restore ../backend.Tests/VitrineFlow.Tests.csproj --locked-mode
+            infrastructure/cnpj-etl/packages.lock.json
+            infrastructure/cnpj-etl.Tests/packages.lock.json
+      - name: Restore .NET solution
+        working-directory: .
+        run: dotnet restore VitrineFlow.sln --locked-mode
       - run: dotnet build --configuration Release --no-restore
       - name: Run backend tests
         working-directory: backend.Tests
         run: dotnet test --configuration Release --no-restore
+      - name: Build backend image
+        run: docker build --tag vitrineflow-backend:test .
 
   admin-web:
     name: Admin web
@@ -90,6 +98,8 @@ jobs:
           cache-dependency-path: admin-web/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Build admin image
+        run: docker build --tag vitrineflow-admin-web:test .
 
   preview-web:
     name: Preview web
