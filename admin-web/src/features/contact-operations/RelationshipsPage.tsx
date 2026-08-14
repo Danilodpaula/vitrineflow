@@ -5,13 +5,31 @@ import { useCollectionControls } from '../../shared/ui/useCollectionControls';
 import { PageHeader } from '../dashboard/PageHeader';
 import { useDashboardData } from '../dashboard/DashboardDataContext';
 import { ContactOperationsCard, SuppressionList } from './ContactOperationsCard';
+import { CommercialPipelinePanel, CommercialTemplateLibrary } from './CommercialOperationsPanel';
 
-export function RelationshipsPage() {
-  const { contactOperations, humanDecisions, loadData, loadState } = useDashboardData();
+export function RelationshipsPage({ authenticatedUser }: { authenticatedUser: string }) {
+  const {
+    contactOperations,
+    commercialPipeline,
+    commercialResponses,
+    communicationConsents,
+    commercialTemplates,
+    humanDecisions,
+    loadData,
+    loadState,
+  } = useDashboardData();
   const controls = useCollectionControls();
   const contactAuthorized = (businessId: string) => humanDecisions.businesses
     .find((business) => business.businessId === businessId)
     ?.decisions.find((decision) => decision.actionType === 'contact')?.decision === 'approved';
+  const commercialStatus = (businessId: string) => commercialPipeline.businesses
+    .find((business) => business.businessId === businessId)?.currentStatus ?? null;
+  const consentsFor = (businessId: string) => communicationConsents.businesses
+    .find((business) => business.businessId === businessId) ?? {
+      businessId,
+      active: [],
+      history: [],
+    };
   const filteredBusinesses = useMemo(() => contactOperations.businesses.filter((item) => {
     if (!matchesCollectionSearch(controls.search, [item.businessName, item.segment, item.city, item.state])) return false;
     const authorized = contactAuthorized(item.businessId);
@@ -49,6 +67,21 @@ export function RelationshipsPage() {
           <p>Registre interações sem disparar mensagens e interrompa toda a operação quando um negócio não puder ser contatado.</p>
         </div>
 
+        <CommercialPipelinePanel
+          businesses={contactOperations.businesses}
+          pipeline={commercialPipeline}
+          responses={commercialResponses}
+          onChanged={loadData}
+        />
+
+        <CommercialTemplateLibrary
+          templates={commercialTemplates}
+          businesses={contactOperations.businesses}
+          pipeline={commercialPipeline}
+          senderName={authenticatedUser}
+          onChanged={loadData}
+        />
+
         <CollectionToolbar
           search={controls.search}
           onSearchChange={controls.setSearch}
@@ -83,6 +116,8 @@ export function RelationshipsPage() {
                 key={item.businessId}
                 item={item}
                 contactAuthorized={contactAuthorized(item.businessId)}
+                commercialStatus={commercialStatus(item.businessId)}
+                consents={consentsFor(item.businessId)}
                 onChanged={loadData}
                 initiallyOpen={index === 0}
               />

@@ -39,6 +39,12 @@ O `docker-compose.yml` da raiz contém health checks, volumes persistentes e a
 rede privada `vitrineflow-network`. As instruções de configuração, inicialização
 e validação ficam no `README.md` principal.
 
+O ETL mensal dos Dados Abertos do CNPJ fica em [`cnpj-etl`](./cnpj-etl). Ele é
+um console .NET isolado, opera sobre um snapshot já baixado, abre somente os
+quatro conjuntos permitidos depois de verificar manifesto de aquisição e
+SHA-256, filtra situação ativa/UF/município/CNAE antes da importação e possui
+dry-run, checkpoint, retry e testes sintéticos próprios.
+
 ## Homologação preparada
 
 O arquivo `docker-compose.homologation.yml` publica somente o gateway Caddy nas

@@ -41,7 +41,7 @@ services:
       N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
       N8N_RUNNERS_ENABLED: ${N8N_RUNNERS_ENABLED:-true}
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: ${N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS:-true}
-      VITRINEFLOW_AUTOMATION_API_KEY: ${VITRINEFLOW_AUTOMATION_API_KEY}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
     ports:
       - "${N8N_PORT:-5678}:5678"
     volumes:
@@ -80,7 +80,9 @@ services:
       Retention__InterestedOpportunityDays: ${RETENTION_INTERESTED_OPPORTUNITY_DAYS:-180}
       Retention__RefusedDetailsDays: ${RETENTION_REFUSED_DETAILS_DAYS:-30}
       Retention__BackupDeletionPropagationDays: ${RETENTION_BACKUP_PROPAGATION_DAYS:-30}
+      Suppression__HashKey: ${SUPPRESSION_HASH_KEY:-${PREVIEW_SIGNING_KEY:-}}
       Automation__ApiKey: ${VITRINEFLOW_AUTOMATION_API_KEY}
+      CnpjImport__ApiKey: ${VITRINEFLOW_CNPJ_IMPORT_API_KEY}
       AdminAuth__Username: ${ADMIN_USERNAME:-danilo}
       AdminAuth__Password: ${ADMIN_PASSWORD:-}
       AdminAuth__SessionHours: ${ADMIN_SESSION_HOURS:-8}
@@ -91,6 +93,8 @@ services:
       Search__Provider: ${SEARCH_PROVIDER:-}
       Search__Endpoint: ${SEARCH_PROVIDER_ENDPOINT:-https://api.search.brave.com/res/v1/web/search}
       Search__ApiKey: ${SEARCH_PROVIDER_API_KEY:-}
+      GooglePlaces__Enabled: ${GOOGLE_PLACES_ENABLED:-false}
+      GooglePlaces__ApiKey: ${GOOGLE_PLACES_API_KEY:-}
       TZ: ${APP_TIMEZONE:-America/Manaus}
     ports:
       - "${API_PORT:-8080}:8080"

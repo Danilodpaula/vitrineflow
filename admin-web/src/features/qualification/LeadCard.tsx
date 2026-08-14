@@ -46,6 +46,7 @@ type PreviewSummary = {
   status: 'draft' | 'ready' | 'approved' | 'rejected' | 'expired' | 'superseded';
   createdAt: string;
   expiresAt: string;
+  enrichmentRunId?: string | null;
 };
 
 export type LeadQualificationResult = {
@@ -327,7 +328,7 @@ function QualificationReviewPanel({
           ? 'Esta versão foi substituída e o link anterior foi encerrado.'
         : previewStatus === 'expired'
           ? 'A validade terminou. Gere um novo link para continuar.'
-          : `Link privado válido até ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(lead.preview.expiresAt))}.`;
+          : `Link privado válido até ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(lead.preview.expiresAt))}.${lead.preview.enrichmentRunId ? ' Composto com enriquecimento rastreável.' : ''}`;
 
   return (
     <section className="review-panel" aria-labelledby={`review-${lead.leadId}`}>
@@ -395,7 +396,7 @@ function QualificationReviewPanel({
           <div className="preview-control__summary">
             <p className="eyebrow eyebrow--dark">Demonstração privada</p>
             <div className="preview-control__title">
-              <h5>{lead.preview ? 'Preview de climatização' : 'Gerar preview de climatização'}</h5>
+              <h5>{lead.preview ? 'Preview do segmento' : 'Gerar preview do segmento'}</h5>
               {previewStatus && (
                 <span className={`review-status review-status--preview-${previewStatus}`}>
                   {previewStatusLabels[previewStatus]}

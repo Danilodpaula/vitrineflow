@@ -8,25 +8,25 @@ ASP.NET Core Web API responsável pelas regras centrais do VitrineFlow.
 - remover duplicidades;
 - aplicar regras de privacidade e retenção;
 - verificar presença digital por provedores permitidos;
+- enriquecer previews com evidência, confiança e proveniência por campo;
 - calcular pontuações e guardar justificativas;
 - gerenciar aprovações humanas;
 - registrar contatos, bloqueios e auditoria;
+- manter pipeline, consentimento, respostas e templates comerciais sem envio externo;
 - fornecer dados ao painel administrativo;
 - coordenar geração e expiração de previews.
 
-## Estrutura planejada
+## Estrutura atual
 
 ```text
-backend/
-├── VitrineFlow.Api/
-├── VitrineFlow.Application/
-├── VitrineFlow.Domain/
-├── VitrineFlow.Infrastructure/
-├── VitrineFlow.Worker/
-└── VitrineFlow.Tests/
+backend/                  # aplicação ASP.NET Core modular
+backend.Tests/            # testes unitários das políticas e contratos
+infrastructure/cnpj-etl/  # ETL oficial isolado do processo web
 ```
 
-Essa separação será criada na próxima etapa com os comandos do .NET. O MVP continuará como uma única aplicação modular, não como microsserviços.
+O MVP permanece deliberadamente como uma aplicação modular, não como
+microsserviços. Cada integração mantém sua política e adapter isolados em um
+arquivo/módulo, e as migrações são aplicadas em ordem na inicialização.
 
 ## Regras importantes
 
@@ -56,13 +56,24 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
   chaves, protegido pela sessão administrativa.
 - `POST /sources/cnpj/import`: recebe um único registro ativo previamente
   filtrado do snapshot mensal da Receita Federal, valida CNPJ numérico ou
-  alfanumérico e a URL oficial, e exige a chave da automação. É a única rota que
-  persiste uma empresa real.
+  alfanumérico e a URL oficial, e exige a chave dedicada de importação CNPJ. A
+  chave da automação geral não autoriza esta rota. É a única rota que persiste
+  uma empresa real.
 - `POST /sources/openstreetmap/search`: consulta humana, identificada, limitada
   e cacheada do Nominatim; devolve até cinco candidatos com atribuição ODbL e
   não persiste associações.
 - `POST /sources/licensed-search/domains`: usa a Brave Search API configurada,
   devolve domínios transitórios sem snippets e exige confirmação humana.
+- `POST /sources/google-places/match`: compara identidade pela Places API
+  oficial. A resposta é transitória; somente Place ID e metadados de match podem
+  entrar na auditoria de enriquecimento.
+- `GET /enrichment-runs`: lista a última composição rastreável de cada negócio.
+- `POST /businesses/{id}/enrichment/automatic`: cruza fontes já armazenadas,
+  opcionalmente compara identidade no Google e cria uma nova versão privada do
+  preview somente quando os fatos são seguros.
+- `POST /businesses/{id}/enrichment-runs`: recebe evidências allowlisted de uma
+  integração revisada, aplica confiança/conflitos, persiste proveniência e tenta
+  a mesma composição segura.
 - `GET /test-businesses`: lista empresas fictícias locais.
 - `GET /test-businesses/{id}`: consulta uma empresa fictícia local.
 - `GET /website-presence`: lista o estado mais recente da presença digital de
@@ -71,14 +82,21 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `POST /businesses/{id}/website-checks`: verifica a URL informada no payload ou
   reutiliza a URL importada. A checagem limita tempo, redirecionamentos e HTML a
   256 KiB, além de bloquear destinos locais, privados ou reservados.
-- `POST /businesses/{id}/qualification`: avalia uma empresa fictícia e persiste
-  pontuação, evidências, decisão e auditoria. A regra
+- `POST /businesses/{id}/qualification`: sob sessão administrativa, avalia um
+  negócio fictício ou de fonte oficial e persiste pontuação, evidências,
+  decisão e o ator autenticado na auditoria. A regra
   `lead-qualification-v2` incorpora a última presença verificada, condição
   mobile e problemas técnicos persistidos antes de calcular a nota.
+- `POST /test-businesses/{id}/qualification`: variante exclusiva da automação
+  local; responde como inexistente se o ID não pertencer a uma fixture
+  fictícia.
 - `POST /businesses/{id}/qualification/review`: aprova, recusa ou adia a
   qualificação mais recente, exigindo motivo e registrando auditoria.
 - `GET /leads/qualification`: lista a avaliação persistida mais recente de cada empresa.
-- `GET /preview-queue`: lista somente avaliações com decisão humana `approved` persistida.
+- `GET /preview-queue`: sob sessão administrativa, lista avaliações com decisão
+  humana `approved` e pode incluir a capability privada do preview.
+- `GET /test-preview-queue`: variante da automação que retorna somente fixtures
+  fictícias; a chave genérica nunca recebe capabilities de negócios reais.
 - A fila de preview considera somente uma decisão `approved` persistida; flags
   de confirmação recebidas durante a avaliação não substituem a revisão humana.
 - `POST /leads/qualification/evaluate`: simula uma avaliação sem persistir dados.
@@ -97,12 +115,24 @@ Essa separação será criada na próxima etapa com os comandos do .NET. O MVP c
 - `GET /contact-operations`: lista negócios fictícios, até 20 interações recentes
   por negócio e a lista de supressão operacional.
 - `POST /businesses/{id}/contacts`: registra uma interação manual auditada sem
-  enviar mensagens. Contatos de saída por WhatsApp exigem `whatsAppOptIn=true`;
+  enviar mensagens. Contatos de saída por WhatsApp exigem consentimento
+  persistido válido por canal e categoria; `whatsAppOptIn=true` nunca basta;
   recusas devem usar a rota de bloqueio. Abordagens, acompanhamentos e reuniões
   exigem aprovação humana de contato persistida antes de `occurredAt`.
 - `POST /businesses/{id}/block`: exige motivo, bloqueia novas interações,
   qualificação e diagnóstico, remove o negócio das filas, revoga previews ativos
   e grava um hash de supressão para impedir reimportação.
+- `GET/POST /commercial-pipeline`: projeta o estado atual e grava transições
+  append-only entre aprovado, contatado, interessado, recusou, sem resposta,
+  removido e convertido.
+- `GET/POST /businesses/{id}/communication-consents`: lista e registra origem,
+  data, categorias, expiração e evidência de consentimentos por canal; a rota de
+  revogação preserva o histórico.
+- `GET/POST /businesses/{id}/commercial-responses`: registra respostas positivas,
+  negativas, ausência de resposta e opt-out; opt-out bloqueia globalmente.
+- `GET/POST /commercial-templates`: mantém versões imutáveis dos templates de
+  e-mail inicial, acompanhamento e proposta. Revisão e renderização são rotas
+  separadas e nenhuma delas envia mensagens.
 - `GET /human-decisions`: lista o histórico recente de decisões para primeiro
   contato, proposta, publicação e cobrança por negócio.
 - `POST /businesses/{id}/human-decisions/{actionType}`: persiste de forma
@@ -120,8 +150,10 @@ O backend executa a política de `docs/data-governance.md` ao iniciar e repete a
 limpeza a cada 24 horas por padrão. Uma trava transacional impede duas execuções
 simultâneas. A limpeza ocorre em lotes e remove também as auditorias detalhadas
 associadas aos registros excluídos, mantendo apenas um log agregado da execução.
-Em recusas, um hash SHA-256 da identidade normalizada substitui os detalhes e
-permanece na lista de bloqueio para impedir uma nova abordagem.
+Em opt-out e bloqueios, um HMAC-SHA-256 versionado substitui os detalhes e
+permanece na lista de supressão. Para fontes oficiais, ele usa a identidade
+estável `source_type + external_id`; para fixtures sem identificador externo,
+usa a composição normalizada. A chave dedicada nunca é entregue ao n8n.
 
 As janelas padrão são:
 
@@ -153,11 +185,16 @@ manual continua disponível. A propagação para backups deve respeitar
 `RETENTION_BACKUP_PROPAGATION_DAYS` na política da infraestrutura de backup,
 pois o backend não apaga snapshots externos diretamente.
 
-As rotas de automação `POST /test-businesses`, `POST /businesses/import` e
-`POST /businesses/{id}/qualification` exigem o header
+As rotas de automação `POST /test-businesses`, `POST /businesses/import`,
+`POST /test-businesses/{id}/qualification` e `GET /test-preview-queue` exigem o header
 `X-VitrineFlow-Automation-Key`, configurado por
 `VITRINEFLOW_AUTOMATION_API_KEY` no `.env`. A chave não deve ser gravada no
-workflow nem versionada.
+workflow nem versionada. Elas não aceitam negócios reais e não dão acesso à
+fila administrativa de previews.
+
+`POST /sources/cnpj/import` usa o mesmo nome de header por compatibilidade do
+cliente, porém é autorizada somente por `VITRINEFLOW_CNPJ_IMPORT_API_KEY`. Essa
+credencial exclusiva pertence ao ETL externo e não é entregue ao n8n.
 
 Os endpoints genéricos de cadastro aceitam somente registros fictícios. O
 adapter do CNPJ não recebe telefone, e-mail pessoal, CPF ou quadro societário;
@@ -170,8 +207,8 @@ No ambiente `Staging`, o backend aceita segredos pelo provider key-per-file em
 `/run/secrets`. A senha do banco é combinada com host, porta, banco e usuário
 não secretos sem criar uma connection string sensível no ambiente do container.
 O processo falha na inicialização se HTTPS, forwarded headers, senha
-administrativa, senha do banco ou chave de automação estiverem ausentes, fracos
-ou repetidos. Cookies administrativos passam a exigir `Secure` e o Swagger fica
+administrativa, senha do banco, chave de automação ou chave de importação CNPJ
+ou chave HMAC de supressão estiverem ausentes, fracos ou repetidos. Cookies administrativos passam a exigir `Secure` e o Swagger fica
 disponível somente em `Development`.
 
 O perfil, preflight e procedimentos de backup/restore estão em

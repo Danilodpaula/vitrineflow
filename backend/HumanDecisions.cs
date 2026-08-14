@@ -79,6 +79,9 @@ public static class HumanDecisionPolicy
         && latestDecision.Decision == "approved"
         && latestDecision.DecidedAt <= actionAt;
 
+    public static bool CanRecordOrAuthorizeForCommercialStatus(string? status) =>
+        !CommercialPipelinePolicy.IsCommerciallyClosed(status);
+
     public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() ?? string.Empty;
 }
 
@@ -104,7 +107,6 @@ public static class HumanDecisionRepository
                     WHERE block.business_id = business.id
                 )
             FROM businesses business
-            WHERE business.is_fictitious = true
             ORDER BY business.updated_at DESC, business.display_name;
             """,
             connection))
@@ -164,12 +166,14 @@ public static class HumanDecisionRepository
     }
 
     public static async Task<IResult> RecordAsync(
+        HttpContext context,
         IConfiguration configuration,
         Guid businessId,
         string actionType,
         RecordHumanDecisionRequest request,
         CancellationToken cancellationToken)
     {
+        var actor = AuthenticatedActorPolicy.Resolve(context, configuration);
         var errors = HumanDecisionPolicy.Validate(actionType, request);
         if (errors.Count > 0)
         {
@@ -181,7 +185,7 @@ public static class HumanDecisionRepository
 
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        var exists = await FictitiousBusinessExistsAsync(
+        var exists = await BusinessExistsAsync(
             connection,
             transaction,
             businessId,
@@ -191,7 +195,7 @@ public static class HumanDecisionRepository
         {
             return Results.NotFound(new ApiError(
                 "business_not_found",
-                "No fictitious business was found for the provided id.",
+                "No business was found for the provided id.",
                 new[] { $"Business id: {businessId}" }));
         }
 
@@ -204,12 +208,21 @@ public static class HumanDecisionRepository
             return ContactOperationsRepository.BlockedResult(businessId);
         }
 
+        var currentCommercialStatus = await CommercialOperationsRepository.ReadCurrentPipelineStatusAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken);
+        if (!HumanDecisionPolicy.CanRecordOrAuthorizeForCommercialStatus(currentCommercialStatus))
+        {
+            return CommercialOperationsRepository.CommerciallyClosedResult(businessId);
+        }
+
         var normalizedAction = HumanDecisionPolicy.Normalize(actionType);
         var normalizedDecision = HumanDecisionPolicy.Normalize(request.Decision);
         var reason = request.Reason.Trim();
         var decidedAt = DateTime.UtcNow;
         var decisionId = Guid.NewGuid();
-        const string actor = "danilo";
 
         await using (var command = new NpgsqlCommand(
             """
@@ -279,7 +292,7 @@ public static class HumanDecisionRepository
 
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        if (!await FictitiousBusinessExistsAsync(
+        if (!await BusinessExistsAsync(
             connection,
             transaction,
             businessId,
@@ -288,7 +301,7 @@ public static class HumanDecisionRepository
         {
             return Results.NotFound(new ApiError(
                 "business_not_found",
-                "No fictitious business was found for the provided id.",
+                "No business was found for the provided id.",
                 new[] { $"Business id: {businessId}" }));
         }
 
@@ -299,6 +312,16 @@ public static class HumanDecisionRepository
             cancellationToken))
         {
             return ContactOperationsRepository.BlockedResult(businessId);
+        }
+
+        var currentCommercialStatus = await CommercialOperationsRepository.ReadCurrentPipelineStatusAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken);
+        if (!HumanDecisionPolicy.CanRecordOrAuthorizeForCommercialStatus(currentCommercialStatus))
+        {
+            return CommercialOperationsRepository.CommerciallyClosedResult(businessId);
         }
 
         var latest = await ReadLatestAsync(
@@ -374,7 +397,7 @@ public static class HumanDecisionRepository
                 decision.Actor,
                 decision.DecidedAt);
 
-    private static async Task<bool> FictitiousBusinessExistsAsync(
+    private static async Task<bool> BusinessExistsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid businessId,
@@ -383,8 +406,8 @@ public static class HumanDecisionRepository
     {
         await using var command = new NpgsqlCommand(
             lockForUpdate
-                ? "SELECT 1 FROM businesses WHERE id = @businessId AND is_fictitious = true FOR UPDATE;"
-                : "SELECT 1 FROM businesses WHERE id = @businessId AND is_fictitious = true;",
+                ? "SELECT 1 FROM businesses WHERE id = @businessId FOR UPDATE;"
+                : "SELECT 1 FROM businesses WHERE id = @businessId;",
             connection,
             transaction);
         command.Parameters.AddWithValue("businessId", businessId);

@@ -10,10 +10,12 @@ consulta nem importa dados reais enquanto `REAL_SOURCES_ENABLED=false`.
 | Dados Abertos do CNPJ | fonte primária de empresas ativas, após filtro em ETL controlado | somente os campos mínimos do contrato de importação |
 | OpenStreetMap | complemento pontual de localização, iniciado por uma pessoa | resposta em cache de memória por 24 horas; nenhuma associação automática |
 | Brave Search API | descoberta licenciada de domínios prováveis | resposta transitória sem snippets; nenhuma associação automática |
+| Google Places API (New) | comparação pontual de identidade, quando contratada e habilitada | somente Place ID, confiança da correspondência e metadados da consulta; conteúdo retornado permanece transitório |
 
 Sites oficiais e canais comerciais continuam sendo usados apenas para
 confirmação humana. Google Maps não é uma fonte de importação e não pode ser
-raspado.
+raspado; a única integração aceita é a API oficial, com os campos mínimos
+definidos por `X-Goog-FieldMask`.
 
 ## Configuração
 
@@ -23,10 +25,14 @@ No `.env`, depois da revisão operacional:
 REAL_SOURCES_ENABLED=true
 REAL_SOURCES_CONTACT_EMAIL=operador@example.com
 OPENSTREETMAP_ENDPOINT=https://nominatim.openstreetmap.org/search
+VITRINEFLOW_CNPJ_IMPORT_API_KEY=chave-exclusiva-do-etl-guardada-fora-do-git
 
 SEARCH_PROVIDER=brave
 SEARCH_PROVIDER_ENDPOINT=https://api.search.brave.com/res/v1/web/search
 SEARCH_PROVIDER_API_KEY=chave-guardada-fora-do-git
+
+GOOGLE_PLACES_ENABLED=true
+GOOGLE_PLACES_API_KEY=chave-guardada-fora-do-git
 ```
 
 O e-mail identifica o operador no `User-Agent` enviado ao Nominatim, conforme a
@@ -35,6 +41,16 @@ A chave da busca é enviada somente do backend no header exigido pela
 [Brave Search API](https://api-dashboard.search.brave.com/documentation/guides/authentication).
 Confirme que o plano contratado permite o uso pretendido; resultados da busca
 não são armazenados pelo VitrineFlow.
+
+A integração do Google usa a
+[Places API (New)](https://developers.google.com/maps/documentation/places/web-service/choose-fields)
+com máscara explícita de campos. Os resultados apresentados no painel são
+transitórios. O VitrineFlow pode guardar o
+[Place ID](https://developers.google.com/maps/documentation/places/web-service/place-id),
+a confiança calculada e a data da comparação para auditoria, mas não mantém
+endereço, avaliações, fotos, telefone ou conteúdo do provedor. Antes de
+habilitar, confirme também os
+[termos específicos do Google Maps Platform](https://cloud.google.com/maps-platform/terms/maps-service-terms).
 
 Após alterar o ambiente:
 
@@ -67,6 +83,13 @@ O ETL deve:
 5. filtrar previamente o município e os CNAEs aprovados para o radar;
 6. enviar um registro por vez para `POST /sources/cnpj/import`, usando a chave
    separada da automação.
+
+A implementação operacional fica em
+[`infrastructure/cnpj-etl`](../infrastructure/cnpj-etl). Antes de qualquer
+importação, execute o dry-run documentado ali com uma competência local já
+baixada, manifesto de aquisição com conjunto explícito/SHA-256 e allowlists
+revisadas. O processo possui checkpoint sem CNPJ em claro, limite de lote,
+retry controlado e CI próprio.
 
 Exemplo sintético do contrato, sem representar uma empresa real:
 
@@ -109,11 +132,24 @@ cinco domínios únicos. Snippets não são retornados nem persistidos. A pessoa
 operadora deve abrir o candidato, confirmar que é o canal oficial e então usar
 a checagem de website já protegida do VitrineFlow.
 
+## Google Places
+
+Use `POST /sources/google-places/match` pelo painel. A consulta requer nome,
+cidade e UF, solicita apenas Place ID, nome, endereço formatado, website, link
+do Google Maps e situação do negócio, e limita a resposta. Esses campos ficam
+em memória somente durante a conferência. O endpoint devolve uma confiança de
+identidade calculada; confiança baixa nunca confirma um fato automaticamente.
+
+O Place ID e a avaliação da correspondência podem ser incluídos na proveniência
+do enriquecimento. O restante da resposta não entra no banco, no preview nem em
+exportações. Fotos, avaliações e textos do Google não são reutilizados.
+
 ## Auditoria e desligamento
 
 - A importação CNPJ usa `sourceType=cnpj_open_data`, CNPJ como identificador
   externo, confiança `official_open_data` e URL do snapshot.
-- OpenStreetMap e busca usam `openstreetmap` e `licensed_search` apenas nas
-  respostas transitórias.
+- OpenStreetMap, busca e Google Places usam `openstreetmap`, `licensed_search` e
+  `google_places` nas respostas; somente os metadados mínimos de correspondência
+  do Google podem compor a auditoria de enriquecimento.
 - Para interromper todas as integrações, volte `REAL_SOURCES_ENABLED=false` e
   recrie o backend. Dados já importados continuam sujeitos a bloqueio e retenção.

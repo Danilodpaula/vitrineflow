@@ -8,11 +8,44 @@ public sealed class AutomationAuthorizationTests
     public void MatchingHeader_IsAuthorized()
     {
         var context = new DefaultHttpContext();
-        context.Request.Headers[AutomationAuthorization.HeaderName] = "test-secret";
+        context.Request.Headers[AutomationAuthorization.HeaderName] = "test-secret-value";
 
         Assert.True(AutomationAuthorization.IsAuthorized(
             context.Request,
-            BuildConfiguration("test-secret")));
+            BuildConfiguration("test-secret-value")));
+    }
+
+    [Fact]
+    public void CnpjImportRequiresDedicatedKeyAndRejectsGeneralAutomationKey()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers[AutomationAuthorization.HeaderName] = "general-secret-value";
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Automation:ApiKey"] = "general-secret-value",
+                [AutomationAuthorization.CnpjImportConfigurationKey] = "cnpj-secret-value"
+            })
+            .Build();
+
+        Assert.False(AutomationAuthorization.IsCnpjImportAuthorized(context.Request, configuration));
+
+        context.Request.Headers[AutomationAuthorization.HeaderName] = "cnpj-secret-value";
+        Assert.True(AutomationAuthorization.IsCnpjImportAuthorized(context.Request, configuration));
+    }
+
+    [Theory]
+    [InlineData("short")]
+    [InlineData("replace-with-a-separate-long-random-local-key")]
+    [InlineData("replace-with-a-dedicated-long-random-cnpj-import-key")]
+    public void PublicOrWeakPlaceholderKeysAreRejected(string value)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers[AutomationAuthorization.HeaderName] = value;
+
+        Assert.False(AutomationAuthorization.IsAuthorized(
+            context.Request,
+            BuildConfiguration(value)));
     }
 
     [Theory]
@@ -29,7 +62,7 @@ public sealed class AutomationAuthorizationTests
 
         Assert.False(AutomationAuthorization.IsAuthorized(
             context.Request,
-            BuildConfiguration("test-secret")));
+            BuildConfiguration("test-secret-value")));
     }
 
     private static IConfiguration BuildConfiguration(string secret) =>

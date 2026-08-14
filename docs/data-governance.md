@@ -6,9 +6,11 @@
 - OpenStreetMap como complemento, respeitando licença e atribuição.
 - API de busca licenciada para descoberta de domínio.
 - Sites e canais oficiais para confirmação humana.
-- Google Maps apenas para consulta visual pontual, sem scraping, exportação ou formação da base.
+- Places API oficial apenas para correspondência pontual de identidade, sem
+  scraping, exportação ou formação da base; somente Place ID e metadados mínimos
+  do match podem ser persistidos.
 
-As três integrações implementadas permanecem desativadas por padrão. A operação,
+As integrações reais permanecem desativadas por padrão. A operação,
 os limites de cada provedor e o contrato mínimo do ETL estão documentados em
 [`real-sources.md`](real-sources.md). OpenStreetMap e busca licenciada produzem
 somente candidatos transitórios; apenas o endpoint dedicado do CNPJ cria ou
@@ -54,9 +56,15 @@ Previews deixam de responder no instante do vencimento e são removidos no ciclo
 seguinte. A expiração de snapshots externos continua sendo responsabilidade da
 política de backup da infraestrutura.
 
-Antes de excluir os detalhes de uma recusa, o backend reduz a identidade
-normalizada a um hash SHA-256 sem reversão, preservado apenas para impedir nova
-importação e abordagem.
+Antes de excluir os detalhes de um opt-out ou bloqueio, o backend reduz a
+identidade a um HMAC-SHA-256 versionado, preservado apenas para impedir nova
+importação e abordagem. O digest usa chave exclusiva do backend; quando a fonte
+possui identificador estável, como CNPJ, usa `source_type + external_id` para
+continuar reconhecendo o negócio mesmo após uma atualização cadastral. Fixtures
+sem identificador usam a composição normalizada. A rotina considera a projeção comercial mais recente em
+`refused` ou `removed`, além dos registros históricos de contato e bloqueio; as
+demais janelas não podem apagar esses negócios sem antes produzir a evidência
+mínima de supressão.
 
 ## Bloqueio operacional
 
@@ -73,7 +81,16 @@ O bloqueio manual é aplicado de forma transacional: o negócio recebe estado
 auditada e o hash de supressão impede uma nova importação. Enquanto o bloqueio
 estiver ativo, a API recusa novos contatos, diagnósticos, qualificações e
 previews. Após a janela de retenção, os detalhes podem ser removidos sem perder
-o identificador irreversível necessário para a supressão.
+o identificador pseudonimizado necessário para a supressão. A chave não pode
+ser girada sem uma migração coordenada dos digests existentes.
+
+Durante a transição, a verificação mantém leitura compatível dos digests legados
+`sha256:`. Registros ainda associados a um negócio são migrados de forma
+oportunista para `hmac-sha256:v1`; registros já órfãos continuam sendo
+consultados no formato legado, pois não existe mais identidade de origem para
+recalculá-los. Antes de qualquer contato real com uma identidade oficial que
+tenha mudado desde a retenção, o operador deve revisar o arquivo histórico de
+supressões; essa exceção não autoriza envio automático.
 
 ## Revisão humana
 
@@ -97,7 +114,9 @@ autor e data. Somente a decisão mais recente pode autorizar a ação, e a
 aprovação precisa ser anterior ao evento. Recusas e adiamentos fecham o gate
 sem apagar o histórico. Abordagens, acompanhamentos e reuniões já aplicam essa
 verificação diretamente; integrações futuras devem consultar o mesmo gate antes
-de proposta, publicação ou cobrança.
+de proposta, publicação ou cobrança. O pipeline comercial, consentimentos e
+respostas são append-only. WhatsApp de saída exige concessão persistida por
+canal e categoria; iniciativa recebida do prospect não vira opt-in genérico.
 
 ## Abordagem comercial
 
@@ -105,3 +124,14 @@ de proposta, publicação ou cobrança.
 - no máximo um acompanhamento entre 7 e 10 dias;
 - WhatsApp ao prospect somente após opt-in ou conversa iniciada por ele;
 - toda mensagem deve permitir recusa e remoção simples.
+
+Templates comerciais são versionados e só podem ser renderizados quando sua
+última revisão estiver aprovada. A renderização é uma prévia sem envio externo;
+links de preview são derivados no servidor e exigem versão aprovada e vigente.
+Opt-out cria bloqueio transversal e tem precedência sobre consentimentos
+anteriores. Uma recusa encerra imediatamente o caminho comercial, mas não é
+tratada como opt-out global: consentimentos e sua evidência permanecem
+append-only até a revogação ou a aplicação da retenção. E-mail inicial e proposta
+incluem link de preview privado derivado no servidor somente quando a versão
+está aprovada e vigente, além de um convite opcional — nunca presumido — para
+continuar por WhatsApp.

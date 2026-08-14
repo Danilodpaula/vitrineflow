@@ -10,8 +10,40 @@ public static class QualificationRepository
 
     public static async Task<IResult> EvaluateAndStoreAsync(
         IConfiguration configuration,
+        HttpContext httpContext,
         Guid businessId,
         LeadQualificationInput input,
+        CancellationToken cancellationToken)
+    {
+        var actor = AuthenticatedActorPolicy.Resolve(httpContext, configuration);
+        return await EvaluateAndStoreCoreAsync(
+            configuration,
+            businessId,
+            input,
+            actor,
+            requireFictitious: false,
+            cancellationToken);
+    }
+
+    public static Task<IResult> EvaluateAndStoreTestAsync(
+        IConfiguration configuration,
+        Guid businessId,
+        LeadQualificationInput input,
+        CancellationToken cancellationToken) =>
+        EvaluateAndStoreCoreAsync(
+            configuration,
+            businessId,
+            input,
+            actor: "automation-api",
+            requireFictitious: true,
+            cancellationToken);
+
+    private static async Task<IResult> EvaluateAndStoreCoreAsync(
+        IConfiguration configuration,
+        Guid businessId,
+        LeadQualificationInput input,
+        string actor,
+        bool requireFictitious,
         CancellationToken cancellationToken)
     {
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
@@ -22,7 +54,7 @@ public static class QualificationRepository
         {
             return Results.NotFound(new ApiError(
                 "business_not_found",
-                "No fictitious business was found for the provided id.",
+                "No business was found for the provided id.",
                 new[] { $"Business id: {businessId}" }));
         }
 
@@ -33,6 +65,23 @@ public static class QualificationRepository
             cancellationToken))
         {
             return ContactOperationsRepository.BlockedResult(businessId);
+        }
+
+        if (requireFictitious && !business.Value.IsFictitious)
+        {
+            return Results.NotFound(new ApiError(
+                "test_business_not_found",
+                "No fictitious business was found for the provided id.",
+                new[] { $"Business id: {businessId}" }));
+        }
+
+        if (await CommercialOperationsRepository.IsCommerciallyClosedAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken))
+        {
+            return CommercialOperationsRepository.CommerciallyClosedResult(businessId);
         }
 
         var canonicalInput = input with
@@ -129,7 +178,7 @@ public static class QualificationRepository
                 'business',
                 @businessId,
                 'lead_qualification_evaluated',
-                'local-api',
+                @actor,
                 jsonb_build_object(
                     'rule_version', @ruleVersion,
                     'lead_score_id', @scoreId,
@@ -144,6 +193,7 @@ public static class QualificationRepository
         {
             command.Parameters.AddWithValue("id", Guid.NewGuid());
             command.Parameters.AddWithValue("businessId", businessId);
+            command.Parameters.AddWithValue("actor", actor);
             command.Parameters.AddWithValue("ruleVersion", RuleVersion);
             command.Parameters.AddWithValue("scoreId", scoreId);
             command.Parameters.AddWithValue("finalScore", result.FinalScore);
@@ -195,7 +245,11 @@ public static class QualificationRepository
         IConfiguration configuration,
         CancellationToken cancellationToken)
     {
-        var results = await ReadLatestAsync(configuration, cancellationToken);
+        var results = await ReadLatestAsync(
+            configuration,
+            includeClosedCommercial: true,
+            fictitiousOnly: false,
+            cancellationToken);
         return Results.Ok(results);
     }
 
@@ -203,12 +257,29 @@ public static class QualificationRepository
         IConfiguration configuration,
         CancellationToken cancellationToken)
     {
-        var results = await ReadLatestAsync(configuration, cancellationToken);
+        var results = await ReadLatestAsync(
+            configuration,
+            includeClosedCommercial: false,
+            fictitiousOnly: false,
+            cancellationToken);
+        return Results.Ok(results.Where(result => result.Decision.CanEnterPreviewQueue));
+    }
+
+    public static async Task<IResult> ListTestPreviewQueueAsync(
+        IConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        var results = await ReadLatestAsync(
+            configuration,
+            includeClosedCommercial: false,
+            fictitiousOnly: true,
+            cancellationToken);
         return Results.Ok(results.Where(result => result.Decision.CanEnterPreviewQueue));
     }
 
     public static async Task<IResult> ReviewAsync(
         IConfiguration configuration,
+        HttpContext httpContext,
         Guid businessId,
         ReviewQualificationRequest request,
         CancellationToken cancellationToken)
@@ -239,6 +310,8 @@ public static class QualificationRepository
                 errors));
         }
 
+        var actor = AuthenticatedActorPolicy.Resolve(httpContext, configuration);
+
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -266,6 +339,15 @@ public static class QualificationRepository
             cancellationToken))
         {
             return ContactOperationsRepository.BlockedResult(businessId);
+        }
+
+        if (await CommercialOperationsRepository.IsCommerciallyClosedAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken))
+        {
+            return CommercialOperationsRepository.CommerciallyClosedResult(businessId);
         }
 
         Guid scoreId;
@@ -307,7 +389,7 @@ public static class QualificationRepository
                 new[] { "Final score must be at least 75 and both capacity and digital need must be at least 22." }));
         }
 
-        var review = new QualificationReview(decision, reason, "danilo", DateTime.UtcNow);
+        var review = new QualificationReview(decision, reason, actor, DateTime.UtcNow);
         await using (var command = new NpgsqlCommand(
             """
             INSERT INTO qualification_reviews (
@@ -449,6 +531,8 @@ public static class QualificationRepository
 
     private static async Task<IReadOnlyList<LeadQualificationResult>> ReadLatestAsync(
         IConfiguration configuration,
+        bool includeClosedCommercial,
+        bool fictitiousOnly,
         CancellationToken cancellationToken)
     {
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
@@ -469,7 +553,8 @@ public static class QualificationRepository
                 preview.template_key,
                 preview.status,
                 preview.created_at,
-                preview.expires_at
+                preview.expires_at,
+                preview.enrichment_run_id
             FROM (
                 SELECT DISTINCT ON (business_id) id, business_id, scored_at, result
                 FROM lead_scores
@@ -492,20 +577,33 @@ public static class QualificationRepository
                 LIMIT 1
             ) review ON true
             LEFT JOIN LATERAL (
-                SELECT id, token, template_key, status, created_at, expires_at
+                SELECT id, token, template_key, status, created_at, expires_at, enrichment_run_id
                 FROM previews
                 WHERE business_id = latest.business_id
                 ORDER BY version DESC, created_at DESC, id DESC
                 LIMIT 1
             ) preview ON true
             WHERE business.status <> 'blocked'
+              AND (NOT @fictitiousOnly OR business.is_fictitious)
               AND NOT EXISTS (
                 SELECT 1 FROM blocklist_entries block
                 WHERE block.business_id = business.id
               )
+              AND (
+                @includeClosedCommercial
+                OR NOT COALESCE((
+                    SELECT event.status IN ('refused', 'removed')
+                    FROM commercial_pipeline_events event
+                    WHERE event.business_id = business.id
+                    ORDER BY event.occurred_at DESC, event.sequence_number DESC
+                    LIMIT 1
+                ), false)
+              )
             ORDER BY latest.scored_at DESC;
             """,
             connection);
+        command.Parameters.AddWithValue("includeClosedCommercial", includeClosedCommercial);
+        command.Parameters.AddWithValue("fictitiousOnly", fictitiousOnly);
 
         var results = new List<LeadQualificationResult>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -534,7 +632,8 @@ public static class QualificationRepository
                         reader.GetString(11),
                         reader.GetString(12),
                         reader.GetDateTime(13),
-                        reader.GetDateTime(14));
+                        reader.GetDateTime(14),
+                        reader.IsDBNull(15) ? null : reader.GetGuid(15));
                 }
 
                 results.Add(ApplyReview(result, review) with
@@ -556,7 +655,7 @@ public static class QualificationRepository
         && result.InvestmentCapacity.Score >= 22
         && result.DigitalNeed.Score >= 22;
 
-    private static async Task<(string DisplayName, string Segment, string City, string State, string? SourceName, string Status)?> FindBusinessAsync(
+    private static async Task<(string DisplayName, string Segment, string City, string State, string? SourceName, string Status, bool IsFictitious)?> FindBusinessAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid businessId,
@@ -570,7 +669,8 @@ public static class QualificationRepository
                 business.city,
                 business.state,
                 source.source_name,
-                business.status
+                business.status,
+                business.is_fictitious
             FROM businesses business
             LEFT JOIN LATERAL (
                 SELECT source_name
@@ -580,7 +680,6 @@ public static class QualificationRepository
                 LIMIT 1
             ) source ON true
             WHERE business.id = @businessId
-              AND business.is_fictitious = true
             FOR UPDATE OF business;
             """,
             connection,
@@ -599,6 +698,7 @@ public static class QualificationRepository
             reader.GetString(2),
             reader.GetString(3),
             reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.GetString(5));
+            reader.GetString(5),
+            reader.GetBoolean(6));
     }
 }

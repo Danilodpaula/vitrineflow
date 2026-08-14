@@ -45,6 +45,21 @@ public sealed record BusinessResponse(
     DateTime CreatedAt,
     BusinessSourceResponse Source);
 
+public enum BusinessReadScope
+{
+    All,
+    FictitiousOnly
+}
+
+public static class BusinessReadScopePolicy
+{
+    public static bool Includes(BusinessReadScope scope, bool isFictitious) =>
+        scope == BusinessReadScope.All || isFictitious;
+
+    public static bool IsFictitiousOnly(BusinessReadScope scope) =>
+        scope == BusinessReadScope.FictitiousOnly;
+}
+
 public static class DatabaseConnection
 {
     public static string GetConnectionString(IConfiguration configuration)
@@ -465,7 +480,11 @@ public static class BusinessRepository
 
             await transaction.CommitAsync(cancellationToken);
 
-            var business = await FindBusinessByIdAsync(configuration, businessId, cancellationToken);
+            var business = await FindBusinessByIdAsync(
+                configuration,
+                businessId,
+                BusinessReadScope.All,
+                cancellationToken);
             var location = normalized.IsFictitious
                 ? $"/test-businesses/{businessId}"
                 : $"/businesses/{businessId}";
@@ -520,17 +539,40 @@ public static class BusinessRepository
     public static async Task<IResult> GetTestBusinessAsync(
         IConfiguration configuration,
         Guid id,
+        CancellationToken cancellationToken) =>
+        await GetBusinessByScopeAsync(
+            configuration,
+            id,
+            BusinessReadScope.FictitiousOnly,
+            cancellationToken);
+
+    public static async Task<IResult> GetBusinessAsync(
+        IConfiguration configuration,
+        Guid id,
+        CancellationToken cancellationToken) =>
+        await GetBusinessByScopeAsync(
+            configuration,
+            id,
+            BusinessReadScope.All,
+            cancellationToken);
+
+    private static async Task<IResult> GetBusinessByScopeAsync(
+        IConfiguration configuration,
+        Guid id,
+        BusinessReadScope scope,
         CancellationToken cancellationToken)
     {
         try
         {
-            var business = await FindBusinessByIdAsync(configuration, id, cancellationToken);
+            var business = await FindBusinessByIdAsync(configuration, id, scope, cancellationToken);
 
             if (business is null)
             {
                 return Results.NotFound(new ApiError(
                     "business_not_found",
-                    "No business was found for the provided id.",
+                    scope == BusinessReadScope.FictitiousOnly
+                        ? "No fictitious test business was found for the provided id."
+                        : "No business was found for the provided id.",
                     new[] { $"Business id: {id}" }));
             }
 
@@ -826,7 +868,11 @@ public static class BusinessRepository
             }
 
             await transaction.CommitAsync(cancellationToken);
-            return Results.Ok(await FindBusinessByIdAsync(configuration, businessId, cancellationToken));
+            return Results.Ok(await FindBusinessByIdAsync(
+                configuration,
+                businessId,
+                BusinessReadScope.All,
+                cancellationToken));
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
         {
@@ -885,6 +931,23 @@ public static class BusinessRepository
 
     public static async Task<IResult> ListTestBusinessesAsync(
         IConfiguration configuration,
+        CancellationToken cancellationToken) =>
+        await ListBusinessesByScopeAsync(
+            configuration,
+            BusinessReadScope.FictitiousOnly,
+            cancellationToken);
+
+    public static async Task<IResult> ListBusinessesAsync(
+        IConfiguration configuration,
+        CancellationToken cancellationToken) =>
+        await ListBusinessesByScopeAsync(
+            configuration,
+            BusinessReadScope.All,
+            cancellationToken);
+
+    private static async Task<IResult> ListBusinessesByScopeAsync(
+        IConfiguration configuration,
+        BusinessReadScope scope,
         CancellationToken cancellationToken)
     {
         try
@@ -917,10 +980,14 @@ public static class BusinessRepository
                     ORDER BY ds.created_at DESC
                     LIMIT 1
                 ) s ON true
+                WHERE @fictitiousOnly = false OR b.is_fictitious = true
                 ORDER BY b.created_at DESC
                 LIMIT 100;
                 """,
                 connection);
+            command.Parameters.AddWithValue(
+                "fictitiousOnly",
+                BusinessReadScopePolicy.IsFictitiousOnly(scope));
 
             var businesses = new List<BusinessResponse>();
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -944,6 +1011,7 @@ public static class BusinessRepository
     private static async Task<BusinessResponse?> FindBusinessByIdAsync(
         IConfiguration configuration,
         Guid id,
+        BusinessReadScope scope,
         CancellationToken cancellationToken)
     {
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
@@ -974,10 +1042,14 @@ public static class BusinessRepository
                 ORDER BY ds.created_at DESC
                 LIMIT 1
             ) s ON true
-            WHERE b.id = @id;
+            WHERE b.id = @id
+              AND (@fictitiousOnly = false OR b.is_fictitious = true);
             """,
             connection);
         command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue(
+            "fictitiousOnly",
+            BusinessReadScopePolicy.IsFictitiousOnly(scope));
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 

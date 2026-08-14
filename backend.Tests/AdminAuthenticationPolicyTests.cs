@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Xunit;
 
@@ -104,6 +105,35 @@ public sealed class AdminAuthenticationPolicyTests
             });
 
         Assert.Equal("https://admin.example.com", AdminCredentialPolicy.GetAllowedOrigin(configuration));
+    }
+
+    [Fact]
+    public void AuditActorComesFromTheCurrentConfiguredAuthenticatedAdmin()
+    {
+        var configuration = Configuration("a-strong-local-password-2026");
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.Name, "danilo")],
+                "test"))
+        };
+
+        Assert.Equal("danilo", AuthenticatedActorPolicy.Resolve(context, configuration));
+    }
+
+    [Fact]
+    public void AuditActorRejectsAnIdentityThatDoesNotMatchConfiguration()
+    {
+        var configuration = Configuration("a-strong-local-password-2026");
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.Name, "another-admin")],
+                "test"))
+        };
+
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            AuthenticatedActorPolicy.Resolve(context, configuration));
     }
 
     private static IConfiguration Configuration(

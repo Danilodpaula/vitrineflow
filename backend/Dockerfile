@@ -2,7 +2,8 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS build
 WORKDIR /src
 
 COPY VitrineFlow.Api.csproj ./
-RUN dotnet restore
+COPY packages.lock.json ./
+RUN dotnet restore --locked-mode
 
 COPY . ./
 RUN dotnet publish -c Release -o /app/publish --no-restore

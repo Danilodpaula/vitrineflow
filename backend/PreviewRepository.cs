@@ -14,9 +14,17 @@ public sealed record PreviewContentResponse(
     string HeroTitle,
     string HeroIntroduction,
     IReadOnlyList<string> PlaceholderServices,
-    DateTime ExpiresAt);
+    DateTime ExpiresAt,
+    bool IsEnriched = false,
+    IReadOnlyList<string>? OmittedSections = null);
 
 public sealed record ReviewPreviewRequest(string Decision, string Reason);
+
+public sealed record PreviewIdentityProjection(
+    string BusinessName,
+    string Segment,
+    string City,
+    string State);
 
 public static partial class PreviewAccessPolicy
 {
@@ -65,15 +73,136 @@ public static partial class PreviewAccessPolicy
     private static partial Regex PreviewTokenPattern();
 }
 
+public static class PreviewPublicContentPolicy
+{
+    public const string UnconfirmedValue = "A confirmar";
+
+    public static PreviewIdentityProjection ProjectIdentity(
+        string storedBusinessName,
+        string storedSegment,
+        string storedCity,
+        string storedState,
+        EnrichedPreviewDraft? draft)
+    {
+        if (draft is null)
+        {
+            return new PreviewIdentityProjection(
+                storedBusinessName,
+                storedSegment,
+                storedCity,
+                storedState);
+        }
+
+        return new PreviewIdentityProjection(
+            draft.BusinessName ?? UnconfirmedValue,
+            draft.Segment ?? UnconfirmedValue,
+            ReadAssertion(draft, "city") ?? UnconfirmedValue,
+            ReadAssertion(draft, "state") ?? UnconfirmedValue);
+    }
+
+    public static IReadOnlyList<string> Validate(PreviewContentResponse content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        var errors = new List<string>();
+        Check("businessName", content.BusinessName);
+        Check("segment", content.Segment);
+        Check("city", content.City);
+        Check("state", content.State);
+        Check("templateKey", content.TemplateKey);
+        Check("notice", content.Notice);
+        Check("heroTitle", content.HeroTitle);
+        Check("heroIntroduction", content.HeroIntroduction);
+        foreach (var service in content.PlaceholderServices)
+        {
+            Check("placeholderServices", service);
+        }
+
+        foreach (var section in content.OmittedSections ?? Array.Empty<string>())
+        {
+            Check("omittedSections", section);
+        }
+
+        return errors;
+
+        void Check(string field, string? value)
+        {
+            if (!EnrichmentPolicy.IsSafePublicText(value))
+            {
+                errors.Add($"{field} contains restricted personal or credential data.");
+            }
+        }
+    }
+
+    private static string? ReadAssertion(EnrichedPreviewDraft draft, string field) =>
+        draft.Assertions.TryGetValue(field, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()?.Trim()
+            : null;
+}
+
 public static class PreviewRepository
 {
-    private const string TemplateKey = "climatizacao-v1";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private sealed record PreviewVersion(Guid Id, int Version, string Status);
+    private sealed record ActivePreview(PreviewSummary Summary, Guid? EnrichmentRunId);
 
     public static async Task<IResult> CreateAsync(
         IConfiguration configuration,
+        HttpContext httpContext,
         Guid businessId,
+        CancellationToken cancellationToken)
+    {
+        var actor = AuthenticatedActorPolicy.Resolve(httpContext, configuration);
+        var latestEnrichment = await EnrichmentRepository.GetLatestCompleteDraftAsync(
+            configuration,
+            businessId,
+            cancellationToken);
+        if (latestEnrichment is not null && !latestEnrichment.Draft.CanComposeAutomatically)
+        {
+            return Results.Conflict(new ApiError(
+                "preview_enrichment_blocked",
+                "The latest enrichment cannot be projected into a public preview.",
+                ["Resolve conflicting or missing trusted identity fields before generating the preview."]));
+        }
+
+        return await CreateCoreAsync(
+            configuration,
+            businessId,
+            latestEnrichment,
+            actor,
+            cancellationToken);
+    }
+
+    public static Task<IResult> CreateFromEnrichmentAsync(
+        IConfiguration configuration,
+        Guid businessId,
+        EnrichmentRunResult enrichment,
+        CancellationToken cancellationToken)
+    {
+        if (enrichment.BusinessId != businessId)
+        {
+            throw new InvalidOperationException("The enrichment run belongs to another business.");
+        }
+
+        if (!enrichment.Draft.CanComposeAutomatically)
+        {
+            throw new InvalidOperationException("The enrichment run is not safe for automatic preview composition.");
+        }
+
+        return CreateCoreAsync(
+            configuration,
+            businessId,
+            enrichment,
+            enrichment.Actor,
+            cancellationToken);
+    }
+
+    private static async Task<IResult> CreateCoreAsync(
+        IConfiguration configuration,
+        Guid businessId,
+        EnrichmentRunResult? enrichment,
+        string actor,
         CancellationToken cancellationToken)
     {
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
@@ -124,6 +253,15 @@ public static class PreviewRepository
             cancellationToken))
         {
             return ContactOperationsRepository.BlockedResult(businessId);
+        }
+
+        if (await CommercialOperationsRepository.IsCommerciallyClosedAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken))
+        {
+            return CommercialOperationsRepository.CommerciallyClosedResult(businessId);
         }
 
         Guid scoreId;
@@ -177,9 +315,10 @@ public static class PreviewRepository
             transaction,
             businessId,
             cancellationToken);
-        if (existing is not null)
+        if (existing is not null
+            && existing.EnrichmentRunId == enrichment?.RunId)
         {
-            return Results.Ok(existing);
+            return Results.Ok(existing.Summary);
         }
 
         var previousVersion = await FindLatestVersionAsync(
@@ -194,22 +333,43 @@ public static class PreviewRepository
         var createdAt = DateTime.UtcNow;
         var expirationDays = Math.Clamp(configuration.GetValue("Preview:ExpirationDays", 30), 1, 30);
         var expiresAt = createdAt.AddDays(expirationDays);
-        var content = new PreviewContentResponse(
+        var identity = PreviewPublicContentPolicy.ProjectIdentity(
             displayName,
             segment,
             city,
             state,
-            TemplateKey,
-            "Demonstração conceitual não oficial. Conteúdo provisório sujeito à confirmação.",
-            $"Uma presença digital mais clara para {displayName}",
-            "Estrutura demonstrativa para organizar serviços, diferenciais e contato comercial sem publicar informações não confirmadas.",
-            new[]
-            {
-                "Serviço principal — conteúdo a confirmar",
-                "Atendimento técnico — conteúdo a confirmar",
-                "Região de atendimento — conteúdo a confirmar"
-            },
-            expiresAt);
+            enrichment?.Draft);
+        var effectiveDisplayName = identity.BusinessName;
+        var effectiveSegment = identity.Segment;
+        var effectiveCity = identity.City;
+        var effectiveState = identity.State;
+        var template = PreviewTemplateCatalog.Select(effectiveSegment);
+        var services = enrichment?.Draft.Services.Count > 0
+            ? enrichment.Draft.Services
+            : template.PlaceholderServices;
+        var content = new PreviewContentResponse(
+            effectiveDisplayName,
+            effectiveSegment,
+            effectiveCity,
+            effectiveState,
+            template.Key,
+            enrichment is null
+                ? "Demonstração conceitual não oficial. Conteúdo provisório sujeito à confirmação."
+                : "Demonstração conceitual não oficial. Afirmações possuem proveniência registrada; demais conteúdo continua provisório.",
+            enrichment?.Draft.HeroTitle ?? $"Uma presença digital mais clara para {effectiveDisplayName}",
+            enrichment?.Draft.HeroIntroduction ?? template.HeroIntroduction,
+            services,
+            expiresAt,
+            IsEnriched: enrichment is not null,
+            OmittedSections: enrichment?.Draft.OmittedSections);
+        var contentErrors = PreviewPublicContentPolicy.Validate(content);
+        if (contentErrors.Count > 0)
+        {
+            return Results.Conflict(new ApiError(
+                "preview_public_content_blocked",
+                "Preview content contains data that cannot be exposed publicly.",
+                contentErrors));
+        }
 
         if (previousVersion is not null && PreviewAccessPolicy.IsSupersedable(previousVersion.Status))
         {
@@ -229,11 +389,11 @@ public static class PreviewRepository
         await using (var command = new NpgsqlCommand(
             """
             INSERT INTO previews (
-                id, business_id, lead_score_id, token, template_key, status, content,
+                id, business_id, lead_score_id, token, template_key, status, content, enrichment_run_id,
                 created_at, expires_at, version, supersedes_preview_id, updated_at
             )
             VALUES (
-                @id, @businessId, @scoreId, @token, @templateKey, 'ready', @content::jsonb,
+                @id, @businessId, @scoreId, @token, @templateKey, 'ready', @content::jsonb, @enrichmentRunId,
                 @createdAt, @expiresAt, @version, @supersedesPreviewId, @createdAt
             );
             """,
@@ -244,8 +404,10 @@ public static class PreviewRepository
             command.Parameters.AddWithValue("businessId", businessId);
             command.Parameters.AddWithValue("scoreId", scoreId);
             command.Parameters.AddWithValue("token", token);
-            command.Parameters.AddWithValue("templateKey", TemplateKey);
+            command.Parameters.AddWithValue("templateKey", template.Key);
             command.Parameters.AddWithValue("content", JsonSerializer.Serialize(content, JsonOptions));
+            command.Parameters.Add("enrichmentRunId", NpgsqlDbType.Uuid).Value =
+                enrichment is null ? DBNull.Value : enrichment.RunId;
             command.Parameters.AddWithValue("createdAt", createdAt);
             command.Parameters.AddWithValue("expiresAt", expiresAt);
             command.Parameters.AddWithValue("version", version);
@@ -262,11 +424,13 @@ public static class PreviewRepository
                 'preview',
                 @previewId,
                 'private_preview_created',
-                'danilo',
+                @actor,
                 jsonb_build_object(
                     'business_id', @businessId,
                     'lead_score_id', @scoreId,
                     'template_key', @templateKey,
+                    'enrichment_run_id', @enrichmentRunId,
+                    'enrichment_content_fingerprint', @enrichmentContentFingerprint,
                     'version', @version,
                     'supersedes_preview_id', @supersedesPreviewId,
                     'expires_at', @expiresAt
@@ -278,9 +442,14 @@ public static class PreviewRepository
         {
             command.Parameters.AddWithValue("id", Guid.NewGuid());
             command.Parameters.AddWithValue("previewId", previewId);
+            command.Parameters.AddWithValue("actor", actor);
             command.Parameters.AddWithValue("businessId", businessId);
             command.Parameters.AddWithValue("scoreId", scoreId);
-            command.Parameters.AddWithValue("templateKey", TemplateKey);
+            command.Parameters.AddWithValue("templateKey", template.Key);
+            command.Parameters.Add("enrichmentRunId", NpgsqlDbType.Uuid).Value =
+                enrichment is null ? DBNull.Value : enrichment.RunId;
+            command.Parameters.Add("enrichmentContentFingerprint", NpgsqlDbType.Text).Value =
+                enrichment is null ? DBNull.Value : enrichment.ContentFingerprint;
             command.Parameters.AddWithValue("version", version);
             command.Parameters.Add("supersedesPreviewId", NpgsqlDbType.Uuid).Value =
                 previousVersion is null ? DBNull.Value : previousVersion.Id;
@@ -291,7 +460,15 @@ public static class PreviewRepository
         await transaction.CommitAsync(cancellationToken);
         return Results.Created(
             $"/previews/{token}",
-            BuildSummary(configuration, previewId, token, TemplateKey, "ready", createdAt, expiresAt));
+            BuildSummary(
+                configuration,
+                previewId,
+                token,
+                template.Key,
+                "ready",
+                createdAt,
+                expiresAt,
+                enrichment?.RunId));
     }
 
     public static async Task<IResult> GetByTokenAsync(
@@ -311,7 +488,7 @@ public static class PreviewRepository
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var command = new NpgsqlCommand(
             """
-            SELECT content::text, status, expires_at
+            SELECT content::text, status, expires_at, business_id
             FROM previews
             WHERE token = @token;
             """,
@@ -326,6 +503,9 @@ public static class PreviewRepository
 
         var status = reader.GetString(1);
         var expiresAt = reader.GetDateTime(2);
+        var businessId = reader.GetGuid(3);
+        var serializedContent = reader.GetString(0);
+        await reader.DisposeAsync();
         if (!PreviewAccessPolicy.IsAccessible(status, expiresAt, DateTime.UtcNow))
         {
             return Results.Json(
@@ -336,12 +516,42 @@ public static class PreviewRepository
                 statusCode: StatusCodes.Status410Gone);
         }
 
-        var content = JsonSerializer.Deserialize<PreviewContentResponse>(reader.GetString(0), JsonOptions);
-        return content is null ? Results.Problem("Stored preview content is invalid.") : Results.Ok(content);
+        if (await CommercialOperationsRepository.IsCommerciallyClosedAsync(
+            connection,
+            transaction: null,
+            businessId,
+            cancellationToken))
+        {
+            return Results.Json(
+                new ApiError(
+                    "preview_unavailable",
+                    "Este preview privado não está mais disponível.",
+                    ["Solicite uma nova avaliação antes de gerar outro preview."]),
+                statusCode: StatusCodes.Status410Gone);
+        }
+
+        var content = JsonSerializer.Deserialize<PreviewContentResponse>(serializedContent, JsonOptions);
+        if (content is null)
+        {
+            return Results.Problem("Stored preview content is invalid.");
+        }
+
+        if (PreviewPublicContentPolicy.Validate(content).Count > 0)
+        {
+            return Results.Json(
+                new ApiError(
+                    "preview_unavailable",
+                    "Este preview privado não pode ser exibido com segurança.",
+                    ["Solicite uma nova versão revisada ao responsável pelo preview."]),
+                statusCode: StatusCodes.Status410Gone);
+        }
+
+        return Results.Ok(content);
     }
 
     public static async Task<IResult> ReviewAsync(
         IConfiguration configuration,
+        HttpContext httpContext,
         Guid previewId,
         ReviewPreviewRequest request,
         CancellationToken cancellationToken)
@@ -357,6 +567,7 @@ public static class PreviewRepository
 
         var decision = request.Decision.Trim().ToLowerInvariant();
         var reason = request.Reason.Trim();
+        var actor = AuthenticatedActorPolicy.Resolve(httpContext, configuration);
         await using var connection = await DatabaseConnection.OpenAsync(configuration, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -385,6 +596,15 @@ public static class PreviewRepository
             {
                 return PreviewByIdNotFound(previewId);
             }
+        }
+
+        if (await CommercialOperationsRepository.IsCommerciallyClosedAsync(
+            connection,
+            transaction,
+            businessId,
+            cancellationToken))
+        {
+            return CommercialOperationsRepository.CommerciallyClosedResult(businessId);
         }
 
         Guid leadScoreId;
@@ -510,7 +730,7 @@ public static class PreviewRepository
                 'preview',
                 @previewId,
                 @action,
-                'danilo',
+                @actor,
                 jsonb_build_object(
                     'business_id', @businessId,
                     'previous_status', @currentStatus,
@@ -527,6 +747,7 @@ public static class PreviewRepository
             command.Parameters.AddWithValue("previewId", previewId);
             command.Parameters.AddWithValue("auditId", Guid.NewGuid());
             command.Parameters.AddWithValue("action", $"private_preview_{decision}");
+            command.Parameters.AddWithValue("actor", actor);
             command.Parameters.AddWithValue("businessId", businessId);
             command.Parameters.AddWithValue("currentStatus", currentStatus);
             command.Parameters.AddWithValue("reason", reason);
@@ -555,16 +776,18 @@ public static class PreviewRepository
         string templateKey,
         string status,
         DateTime createdAt,
-        DateTime expiresAt) =>
+        DateTime expiresAt,
+        Guid? enrichmentRunId = null) =>
         new(
             id,
             $"{GetPublicBaseUrl(configuration)}/preview/{token}",
             templateKey,
             PreviewAccessPolicy.GetDisplayStatus(status, expiresAt, DateTime.UtcNow),
             createdAt,
-            expiresAt);
+            expiresAt,
+            enrichmentRunId);
 
-    private static async Task<PreviewSummary?> FindActiveByBusinessAsync(
+    private static async Task<ActivePreview?> FindActiveByBusinessAsync(
         IConfiguration configuration,
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -573,7 +796,7 @@ public static class PreviewRepository
     {
         await using var command = new NpgsqlCommand(
             """
-            SELECT id, token, template_key, status, created_at, expires_at
+            SELECT id, token, template_key, status, created_at, expires_at, enrichment_run_id
             FROM previews
             WHERE business_id = @businessId
               AND status IN ('ready', 'approved')
@@ -591,14 +814,17 @@ public static class PreviewRepository
             return null;
         }
 
-        return BuildSummary(
-            configuration,
-            reader.GetGuid(0),
-            reader.GetString(1),
-            reader.GetString(2),
-            reader.GetString(3),
-            reader.GetDateTime(4),
-            reader.GetDateTime(5));
+        return new ActivePreview(
+            BuildSummary(
+                configuration,
+                reader.GetGuid(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetDateTime(4),
+                reader.GetDateTime(5),
+                reader.IsDBNull(6) ? null : reader.GetGuid(6)),
+            reader.IsDBNull(6) ? null : reader.GetGuid(6));
     }
 
     private static async Task<PreviewVersion?> FindLatestVersionAsync(

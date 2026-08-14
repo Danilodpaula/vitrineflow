@@ -13,6 +13,8 @@ flowchart LR
     B --> D[(PostgreSQL)]
     B --> W[Verificador de presença digital]
     W --> D
+    B --> R[Enriquecimento confiável]
+    R --> D
     D --> P[Painel administrativo React]
     P --> H{Aprovação humana}
     H -->|Aprovar preview| G[Gerador de templates]
@@ -40,7 +42,12 @@ Responsável por:
 - decisões humanas append-only e gates para ações críticas;
 - API consumida pelo painel e pelas automações.
 - adapters isolados e fail-closed para CNPJ aberto, OpenStreetMap e busca
-  licenciada, sem espalhar contratos externos pelo domínio.
+  licenciada, sem espalhar contratos externos pelo domínio;
+- comparação transitória via Places API oficial e persistência somente do Place
+  ID e metadados mínimos de correspondência;
+- resolução de evidências por campo, proveniência e recomposição idempotente de
+  preview;
+- pipeline, consentimentos, respostas e templates comerciais sem envio externo.
 
 Tecnologia inicial: ASP.NET Core Web API com arquitetura modular. Não será dividido em microsserviços no MVP.
 
@@ -55,6 +62,8 @@ PostgreSQL armazenará:
 - histórico de contatos;
 - lista de bloqueio;
 - metadados de previews.
+- runs de enriquecimento, evidências, campos resolvidos e proveniência;
+- eventos append-only do pipeline e consentimento comercial.
 
 Dados reais não serão enviados ao Git nem incluídos em fixtures públicas.
 
@@ -92,7 +101,7 @@ O n8n será responsável por:
 - lembretes e aprovações futuras;
 - integração comercial após autorização.
 
-O ETL de CNPJ filtra o snapshot oficial antes de chamar a API e nunca envia
+O ETL de CNPJ em `infrastructure/cnpj-etl` filtra o snapshot oficial antes de chamar a API e nunca envia
 arquivos de sócios. OpenStreetMap e busca licenciada são consultas humanas pelo
 painel, retornam candidatos transitórios e não substituem a confirmação oficial.
 
@@ -144,11 +153,12 @@ material criptográfico necessário para uma restauração funcional.
 2. O backend valida, normaliza e remove duplicidades.
 3. O sistema procura e avalia a presença digital.
 4. A oportunidade recebe pontuação e evidências.
-5. Somente leads aprovados entram na geração de preview.
-6. O preview passa por testes automáticos.
-7. Danilo aprova, recusa ou adia.
-8. O primeiro contato ocorre somente após aprovação humana.
-9. Publicação, proposta e cobrança também exigem aprovação.
+5. O enriquecimento resolve fontes permitidas e bloqueia fatos conflitantes.
+6. Somente leads aprovados entram na geração ou recomposição de preview.
+7. O preview passa por testes automáticos.
+8. Danilo aprova, recusa ou adia.
+9. O primeiro contato ocorre somente após aprovação humana.
+10. Publicação, proposta e cobrança também exigem aprovação.
 
 ## Pontos obrigatórios de aprovação humana
 

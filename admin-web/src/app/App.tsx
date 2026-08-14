@@ -44,7 +44,7 @@ function AppContent() {
             <Route path="overview" element={<OverviewPage />} />
             <Route path="sources" element={<SourcesPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />
-            <Route path="relationships" element={<RelationshipsPage />} />
+            <Route path="relationships" element={<RelationshipsPage authenticatedUser={session.adminUser ?? ''} />} />
             <Route path="presence" element={<PresencePage />} />
             <Route path="opportunities" element={<OpportunitiesPage />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />

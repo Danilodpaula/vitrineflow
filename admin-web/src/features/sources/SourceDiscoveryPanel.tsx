@@ -7,6 +7,7 @@ export type RealSourceStatus = {
   openStreetMapReady: boolean;
   licensedSearchReady: boolean;
   licensedSearchProvider: string;
+  googlePlacesReady: boolean;
 };
 
 type OpenStreetMapCandidate = {
@@ -27,6 +28,17 @@ type DomainCandidate = {
   domain: string;
 };
 
+type GooglePlaceCandidate = {
+  placeId: string;
+  displayName: string;
+  formattedAddress: string;
+  websiteUri: string | null;
+  googleMapsUri: string;
+  businessStatus: string;
+  identityConfidence: 'high' | 'medium' | 'low';
+  nameSimilarity: number;
+};
+
 export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
   const apiFetch = useApi();
   const [businessName, setBusinessName] = useState('');
@@ -34,10 +46,11 @@ export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
   const [state, setState] = useState('AM');
   const [osmCandidates, setOsmCandidates] = useState<OpenStreetMapCandidate[]>([]);
   const [domainCandidates, setDomainCandidates] = useState<DomainCandidate[]>([]);
-  const [searching, setSearching] = useState<'osm' | 'domains' | null>(null);
+  const [googleCandidates, setGoogleCandidates] = useState<GooglePlaceCandidate[]>([]);
+  const [searching, setSearching] = useState<'osm' | 'domains' | 'google' | null>(null);
   const [feedback, setFeedback] = useState('');
 
-  async function search(kind: 'osm' | 'domains') {
+  async function search(kind: 'osm' | 'domains' | 'google') {
     if (!businessName.trim() || !city.trim() || state.trim().length !== 2) {
       setFeedback('Informe nome do negócio, cidade e UF com duas letras.');
       return;
@@ -48,7 +61,9 @@ export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
     try {
       const path = kind === 'osm'
         ? '/sources/openstreetmap/search'
-        : '/sources/licensed-search/domains';
+        : kind === 'google'
+          ? '/sources/google-places/match'
+          : '/sources/licensed-search/domains';
       const response = await apiFetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -67,6 +82,9 @@ export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
         setFeedback(result.cached
           ? 'Resultado do OpenStreetMap recuperado do cache seguro.'
           : 'OpenStreetMap consultado. Confirme manualmente antes de usar.');
+      } else if (kind === 'google') {
+        setGoogleCandidates(result.candidates ?? []);
+        setFeedback('Google Places consultado ao vivo. O conteúdo retornado não foi persistido.');
       } else {
         setDomainCandidates(result.candidates ?? []);
         setFeedback('Domínios candidatos encontrados. Nenhum resultado foi persistido.');
@@ -99,6 +117,7 @@ export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
           ready={status.licensedSearchReady}
           note={status.licensedSearchProvider || 'Provedor não configurado'}
         />
+        <SourceStatus label="Google Places" ready={status.googlePlacesReady} note="Correspondência ao vivo" />
       </div>
 
       {!status.enabled ? (
@@ -138,6 +157,14 @@ export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
               {searching === 'osm' ? 'Consultando…' : 'Consultar OpenStreetMap'}
             </button>
             <button
+              className="button button--secondary"
+              type="button"
+              disabled={!status.googlePlacesReady || searching !== null}
+              onClick={() => void search('google')}
+            >
+              {searching === 'google' ? 'Comparando…' : 'Comparar no Google Places'}
+            </button>
+            <button
               className="button button--primary"
               type="button"
               disabled={!status.licensedSearchReady || searching !== null}
@@ -149,7 +176,7 @@ export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
 
           <p className="source-feedback" aria-live="polite">{feedback}</p>
 
-          {(osmCandidates.length > 0 || domainCandidates.length > 0) && (
+          {(osmCandidates.length > 0 || domainCandidates.length > 0 || googleCandidates.length > 0) && (
             <div className="source-results">
               {osmCandidates.length > 0 && (
                 <div className="source-result-group">
@@ -167,6 +194,29 @@ export function SourceDiscoveryPanel({ status }: { status: RealSourceStatus }) {
                   </ul>
                   <p className="source-attribution">
                     © OpenStreetMap contributors · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">ODbL</a>
+                  </p>
+                </div>
+              )}
+
+              {googleCandidates.length > 0 && (
+                <div className="source-result-group">
+                  <h3>Correspondências ao vivo no Google Places</h3>
+                  <ul>
+                    {googleCandidates.map((candidate) => (
+                      <li key={candidate.placeId}>
+                        <div>
+                          <strong>{candidate.displayName}</strong>
+                          <span>
+                            {candidate.formattedAddress || 'Endereço não informado'}
+                            {' · confiança '}{candidate.identityConfidence}
+                          </span>
+                        </div>
+                        <a href={candidate.googleMapsUri} target="_blank" rel="noreferrer">Ver no Google Maps</a>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="source-attribution">
+                    Google Maps · consulta transitória; somente o identificador e a avaliação de correspondência podem compor a auditoria.
                   </p>
                 </div>
               )}

@@ -9,10 +9,10 @@ O frontend é organizado por features:
 - `src/app`: composição da aplicação e providers;
 - `src/features/auth`: sessão e acesso administrativo;
 - `src/features/dashboard`: shell persistente, contexto de dados e visão geral;
-- `src/features/contact-operations`: histórico e bloqueios;
+- `src/features/contact-operations`: pipeline, templates, histórico, consentimento e bloqueios;
 - `src/features/human-decisions`: gates de aprovação;
 - `src/features/qualification`: leitura e revisão de oportunidades;
-- `src/features/sources`: descoberta por fontes permitidas;
+- `src/features/sources`: descoberta por fontes permitidas, enriquecimento e proveniência;
 - `src/features/website-presence`: checagem e diagnóstico técnico;
 - `src/shared`: API e elementos reutilizáveis sem regra de negócio.
 
@@ -31,7 +31,7 @@ em acessos diretos.
 
 Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou múltiplos perfis.
 
-## Telas previstas
+## Áreas disponíveis
 
 - resumo do funil;
 - oportunidades qualificadas;
@@ -42,7 +42,6 @@ Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou
 - previews privados;
 - histórico de contato;
 - lista de bloqueio;
-- configurações básicas.
 
 ## Regras de interface
 
@@ -57,8 +56,13 @@ Uso exclusivo do Danilo durante o MVP. Não haverá cadastro público, planos ou
 - O controle de preview mostra rascunho, pronto, aprovado, recusado e expirado,
   exige motivo para aprovar ou recusar e revoga o link imediatamente após uma
   recusa. Versões substituídas permanecem identificadas no histórico.
-- O painel lista o histórico de relacionamento, registra interações manuais sem
-  enviar mensagens e exige consentimento explícito nos registros de WhatsApp.
+- O painel lista pipeline e histórico de relacionamento, registra interações
+  manuais sem enviar mensagens e exige consentimento persistido por origem,
+  data e categoria antes de um WhatsApp de saída.
+- Enriquecimentos exibem confiança, conflitos e proveniência por campo. Baixa
+  confiança nunca aparece como fato e uma versão recomposta volta para revisão.
+- Templates comerciais são versionados, aprovados/rejeitados e renderizados
+  como prévia de texto; o navegador não possui integração de envio.
 - O painel mantém gates independentes para primeiro contato, proposta,
   publicação e cobrança. Cada aprovação, recusa ou adiamento exige motivo e
   confirmação, preserva o histórico e substitui somente o estado operacional

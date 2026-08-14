@@ -98,24 +98,108 @@ public sealed class DataRetentionPolicyTests
         Assert.Contains(status, DataRetentionPolicy.RefusalStatuses);
     }
 
+    [Theory]
+    [InlineData("refused", true)]
+    [InlineData("removed", true)]
+    [InlineData("interested", false)]
+    [InlineData("opted_out", false)]
+    public void TerminalCommercialProjectionIsOwnedByRefusalRetention(
+        string status,
+        bool expected)
+    {
+        Assert.Equal(expected, DataRetentionPolicy.IsCommercialClosureStatus(status));
+    }
+
     [Fact]
     public void SuppressionHashIsDeterministicAndDoesNotExposeTheIdentity()
     {
+        var key = new string('k', 32);
         var hash = DataRetentionPolicy.CreateSuppressionHash(
+            key,
+            "fictitious_dataset",
+            null,
             " Empresa Fictícia ",
             " Climatização ",
             " Manaus ",
             " AM ");
         var equivalentHash = DataRetentionPolicy.CreateSuppressionHash(
+            key,
+            "fictitious_dataset",
+            null,
             "empresa fictícia",
             "climatização",
             "manaus",
             "am");
 
         Assert.Equal(equivalentHash, hash);
-        Assert.StartsWith("sha256:", hash);
-        Assert.Equal(71, hash.Length);
+        Assert.StartsWith("hmac-sha256:v1:", hash);
+        Assert.Equal(79, hash.Length);
         Assert.DoesNotContain("empresa", hash);
         Assert.DoesNotContain("manaus", hash);
+    }
+
+    [Fact]
+    public void OfficialExternalIdentitySurvivesMutableRegistryFields()
+    {
+        var key = new string('k', 32);
+        var original = DataRetentionPolicy.CreateSuppressionHash(
+            key,
+            "cnpj_open_data",
+            "12345678000195",
+            "empresa antiga",
+            "segmento antigo",
+            "manaus",
+            "am");
+        var updated = DataRetentionPolicy.CreateSuppressionHash(
+            key,
+            "CNPJ_OPEN_DATA",
+            "12345678000195",
+            "empresa renomeada",
+            "segmento atualizado",
+            "presidente figueiredo",
+            "am");
+
+        Assert.Equal(original, updated);
+    }
+
+    [Fact]
+    public void SuppressionHashesAreKeyedAndRejectPublicPlaceholders()
+    {
+        var first = DataRetentionPolicy.CreateSuppressionHash(
+            new string('a', 32), "manual_validated", null, "empresa", "segmento", "manaus", "am");
+        var second = DataRetentionPolicy.CreateSuppressionHash(
+            new string('b', 32), "manual_validated", null, "empresa", "segmento", "manaus", "am");
+
+        Assert.NotEqual(first, second);
+        Assert.Throws<InvalidOperationException>(() => DataRetentionPolicy.CreateSuppressionHash(
+            "replace-with-a-long-random-key", "manual_validated", null, "empresa", "segmento", "manaus", "am"));
+    }
+
+    [Fact]
+    public void LegacySuppressionHashRemainsReadableDuringMigration()
+    {
+        var legacy = DataRetentionPolicy.CreateLegacySuppressionHash(
+            " Empresa Fictícia ",
+            " Climatização ",
+            " Manaus ",
+            " AM ");
+        var equivalentLegacy = DataRetentionPolicy.CreateLegacySuppressionHash(
+            "empresa fictícia",
+            "climatização",
+            "manaus",
+            "am");
+        var current = DataRetentionPolicy.CreateSuppressionHash(
+            new string('k', 32),
+            "fictitious_dataset",
+            null,
+            "empresa fictícia",
+            "climatização",
+            "manaus",
+            "am");
+
+        Assert.Equal(equivalentLegacy, legacy);
+        Assert.StartsWith("sha256:", legacy);
+        Assert.Equal(71, legacy.Length);
+        Assert.NotEqual(current, legacy);
     }
 }

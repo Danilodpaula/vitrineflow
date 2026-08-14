@@ -104,6 +104,29 @@ public static class AdminCredentialPolicy
     }
 }
 
+public static class AuthenticatedActorPolicy
+{
+    public static string Resolve(HttpContext context, IConfiguration configuration)
+    {
+        var configuredUsername = AdminCredentialPolicy.GetUsername(configuration);
+        var authenticatedUsername = context.User.Identity?.IsAuthenticated == true
+            ? context.User.Identity.Name?.Trim()
+            : null;
+
+        if (string.IsNullOrWhiteSpace(authenticatedUsername)
+            || !string.Equals(
+                authenticatedUsername,
+                configuredUsername,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException(
+                "A current authenticated admin identity is required for audited operations.");
+        }
+
+        return configuredUsername;
+    }
+}
+
 public static class AdminAntiforgeryPolicy
 {
     public static bool RequiresValidation(string method, bool explicitlySkipped) =>

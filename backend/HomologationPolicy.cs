@@ -30,7 +30,11 @@ public static class HomologationPolicy
         {
             ["Database:Password"] = configuration["Database:Password"],
             ["AdminAuth:Password"] = configuration["AdminAuth:Password"],
-            ["Automation:ApiKey"] = configuration["Automation:ApiKey"]
+            ["Automation:ApiKey"] = configuration["Automation:ApiKey"],
+            [AutomationAuthorization.CnpjImportConfigurationKey] =
+                configuration[AutomationAuthorization.CnpjImportConfigurationKey],
+            [DataRetentionPolicy.SuppressionHashConfigurationKey] =
+                configuration[DataRetentionPolicy.SuppressionHashConfigurationKey]
         };
         foreach (var secret in secrets)
         {
@@ -46,7 +50,7 @@ public static class HomologationPolicy
             .ToArray();
         if (configuredValues.Distinct(StringComparer.Ordinal).Count() != configuredValues.Length)
         {
-            errors.Add("Database, admin and automation credentials must be distinct.");
+            errors.Add("Database, admin, automation, CNPJ import and suppression credentials must be distinct.");
         }
 
         return errors;

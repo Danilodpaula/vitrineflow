@@ -30,11 +30,13 @@ Antes da venda, toda demonstração deverá possuir:
 - conteúdo provisório claramente identificado;
 - testes de responsividade, links, desempenho e acessibilidade.
 
-## Template disponível
+## Templates disponíveis
 
-`climatizacao-v1` é servido pelo container `preview-web` na porta 4173. O
-template consulta o conteúdo provisório pelo token da URL e possui identidade
-própria em azul, gelo e laranja — separada do Earth Design System do painel.
+O catálogo do backend seleciona `climatizacao-v1`, `eletrica-v1` ou
+`oficina-v1` a partir do segmento. Os três usam o mesmo runtime visual
+controlado servido pelo container `preview-web` na porta 4173, mas recebem
+introdução e serviços provisórios específicos. A identidade em azul, gelo e
+laranja continua separada do Earth Design System do painel.
 
 O HTML inclui `noindex`, `nofollow`, aviso de demonstração não oficial,
 formulário desativado, data de expiração e estados para token inválido ou

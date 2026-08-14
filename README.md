@@ -2,7 +2,7 @@
 
 Ferramenta interna para descobrir oportunidades, avaliar a presença digital de negócios locais, gerar demonstrações privadas de websites e apoiar uma abordagem comercial controlada.
 
-> Status: MVP em construção — Sprint 2 de 4.
+> Status: Sprint 4 implementada localmente; piloto real e homologação pública dependem das aprovações e credenciais operacionais documentadas.
 
 ## Objetivo do MVP
 
@@ -44,11 +44,14 @@ vitrineflow/
 | Migrações | http://localhost:8080/database/migrations | Migrações aplicadas |
 | Empresas fictícias | http://localhost:8080/test-businesses | Cadastro e consulta local de teste |
 | Importação controlada | http://localhost:8080/swagger | `POST /businesses/import` com fonte fictícia ou validada |
-| Fontes reais | http://localhost:8080/swagger | CNPJ oficial, OpenStreetMap e busca licenciada, desativados por padrão |
+| Fontes reais | http://localhost:8080/swagger | CNPJ oficial, OpenStreetMap, busca licenciada e Google Places oficial, desativados por padrão |
+| Enriquecimento | http://localhost:8080/enrichment-runs | Evidência, confiança, proveniência e composição segura de previews |
 | Qualificações | http://localhost:8080/leads/qualification | Resultados persistidos mais recentes |
 | Presença digital | http://localhost:8080/website-presence | Disponibilidade, nota técnica e evidências das checagens de website |
 | Fila de preview | http://localhost:8080/preview-queue | Leads liberados por revisão humana |
 | Histórico de contatos | http://localhost:8080/contact-operations | Interações e bloqueios operacionais |
+| Pipeline comercial | http://localhost:8080/commercial-pipeline | Estado comercial e histórico append-only |
+| Templates comerciais | http://localhost:8080/commercial-templates | E-mail, acompanhamento e proposta sem envio externo |
 | Decisões humanas | http://localhost:8080/human-decisions | Gates persistidos para ações críticas |
 | Retenção de dados | http://localhost:8080/swagger | Execução automática e rota manual protegida |
 | Preview privado | http://localhost:4173 | Demonstrações temporárias por token |
@@ -90,7 +93,6 @@ Antes de iniciar, substitua no `.env` pelo menos:
 
 - `POSTGRES_PASSWORD`;
 - `N8N_ENCRYPTION_KEY`;
-- `PREVIEW_SIGNING_KEY`;
 - `ADMIN_PASSWORD`, com pelo menos 16 caracteres e diferente do valor de exemplo.
 
 Use somente credenciais locais. O arquivo `.env` está ignorado pelo Git.
@@ -161,11 +163,15 @@ As rotas de leitura e ação do painel exigem a sessão por cookie e as mutaçõ
 também exigem o token contra CSRF. Rotas próprias do n8n continuam separadas e
 usam `VITRINEFLOW_AUTOMATION_API_KEY`; health checks e previews por token
 permanecem públicos. Trocar `ADMIN_PASSWORD` invalida as sessões existentes.
+O ETL de CNPJ usa `VITRINEFLOW_CNPJ_IMPORT_API_KEY`, dedicada e não exposta ao
+n8n; a chave geral de automação não autoriza a rota de importação real.
 
 Quando habilitada, a seção **Fontes permitidas** do painel faz consultas
-pontuais ao OpenStreetMap e à busca licenciada. Os resultados são candidatos
-para revisão, não são associados automaticamente e não liberam qualquer ação
-comercial.
+pontuais ao OpenStreetMap, à busca licenciada e à API oficial do Google Places.
+Os resultados são candidatos para revisão. Do Google, somente Place ID e
+metadados da correspondência podem compor a auditoria; conteúdo retornado não é
+armazenado. O enriquecimento cruza fontes permitidas, omite baixa confiança e
+conflitos e recompõe somente previews privados ainda sujeitos à aprovação.
 
 Uma chamada direta a rotas administrativas como
 `GET /database/migrations` ou `GET /leads/qualification`, sem o cookie da
@@ -200,7 +206,10 @@ estrutura, título, descrição, idioma, semântica e tempo de resposta. Destino
 locais, privados ou reservados continuam bloqueados. A qualificação persistida
 reutiliza esses sinais automáticos antes de calcular a pontuação.
 
-O painel registra o histórico de contatos sem enviar mensagens. Um bloqueio
+O painel registra pipeline, respostas e histórico de contatos sem enviar
+mensagens. Consentimentos ficam persistidos por canal, origem, data e categoria;
+WhatsApp de saída exige um consentimento válido e o checkbox do navegador nunca
+é prova suficiente. Opt-out bloqueia e-mail e WhatsApp de forma transversal. Um bloqueio
 manual exige motivo, revoga previews ativos e interrompe diagnóstico,
 qualificação e novas interações; o hash de supressão também impede que a mesma
 identidade seja reimportada.
@@ -208,8 +217,10 @@ identidade seja reimportada.
 Contato, proposta, publicação e cobrança possuem aprovações independentes e
 append-only. A decisão mais recente controla cada gate; abordagens,
 acompanhamentos e reuniões são recusados pela API sem uma aprovação de contato
-persistida anteriormente. Os demais gates ficam prontos para as integrações
-externas futuras, que não fazem parte deste estágio local.
+persistida anteriormente. Templates de e-mail, acompanhamento e proposta são
+versionados, revisados e renderizados somente como prévia. Link de preview,
+quando usado, é derivado no servidor e exige versão aprovada e vigente. Os
+demais efeitos externos continuam fora deste estágio local.
 
 n8n:
 

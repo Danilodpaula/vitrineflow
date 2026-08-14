@@ -1,9 +1,10 @@
 import { PageHeader } from '../dashboard/PageHeader';
 import { useDashboardData } from '../dashboard/DashboardDataContext';
 import { SourceDiscoveryPanel } from './SourceDiscoveryPanel';
+import { TrustedEnrichmentPanel } from './TrustedEnrichmentPanel';
 
 export function SourcesPage() {
-  const { loadData, realSourceStatus } = useDashboardData();
+  const { enrichments, loadData, realSourceStatus } = useDashboardData();
 
   return (
     <>
@@ -14,6 +15,7 @@ export function SourcesPage() {
         action={<button className="button button--secondary" type="button" onClick={() => void loadData()}>Atualizar status</button>}
       />
       <SourceDiscoveryPanel status={realSourceStatus} />
+      <TrustedEnrichmentPanel businesses={enrichments} onChanged={loadData} />
     </>
   );
 }
