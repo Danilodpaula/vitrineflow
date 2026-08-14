@@ -30,11 +30,13 @@ Antes da venda, toda demonstração deverá possuir:
 - conteúdo provisório claramente identificado;
 - testes de responsividade, links, desempenho e acessibilidade.
 
-## Template disponível
+## Templates disponíveis
 
-`climatizacao-v1` é servido pelo container `preview-web` na porta 4173. O
-template consulta o conteúdo provisório pelo token da URL e possui identidade
-própria em azul, gelo e laranja — separada do Earth Design System do painel.
+O catálogo do backend seleciona `climatizacao-v1`, `eletrica-v1` ou
+`oficina-v1` a partir do segmento. Os três usam o mesmo runtime visual
+controlado servido pelo container `preview-web` na porta 4173, mas recebem
+introdução e serviços provisórios específicos. A identidade em azul, gelo e
+laranja continua separada do Earth Design System do painel.
 
 O HTML inclui `noindex`, `nofollow`, aviso de demonstração não oficial,
 formulário desativado, data de expiração e estados para token inválido ou
@@ -51,9 +53,11 @@ e feedback de controles. Templates React futuros devem seguir o adaptador
 O gate automatizado cobre os critérios obrigatórios do preview:
 
 - responsividade em Chromium desktop e mobile, incluindo overflow horizontal e
-  tamanho mínimo da ação principal;
+  alvos interativos mínimos de 44 px;
 - links internos e destinos existentes;
 - acessibilidade WCAG A e AA com axe;
+- navegação por teclado, foco visível e preferência de movimento reduzido;
+- ausência de erros de console e exceções de página;
 - desempenho, acessibilidade e boas práticas com Lighthouse CI;
 - proteções de preview privado, incluindo `noindex` e formulário desativado.
 

@@ -74,7 +74,8 @@ export function DashboardLayout({
       || ['not_checked', 'needs_attention', 'critical'].includes(item.qualityStatus)).length;
     const opportunities = leads.filter((lead) =>
       (lead.decision.requiresHumanReview && !lead.review)
-      || (lead.decision.priority === 'high' && lead.preview?.status !== 'active')).length;
+      || (lead.decision.priority === 'high'
+        && !['ready', 'approved'].includes(lead.preview?.status ?? ''))).length;
     return { sources, approvals, relationships, presence, opportunities };
   }, [contactOperations.businesses, humanDecisions, leads, realSourceStatus, websitePresence]);
 

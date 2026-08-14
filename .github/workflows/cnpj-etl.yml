@@ -1,0 +1,48 @@
+name: CNPJ ETL
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "infrastructure/cnpj-etl/**"
+      - "infrastructure/cnpj-etl.Tests/**"
+      - ".github/workflows/cnpj-etl.yml"
+  push:
+    branches:
+      - main
+      - "codex/**"
+    paths:
+      - "infrastructure/cnpj-etl/**"
+      - "infrastructure/cnpj-etl.Tests/**"
+      - ".github/workflows/cnpj-etl.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cnpj-etl-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Format, build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: 8.0.x
+          cache: true
+          cache-dependency-path: |
+            infrastructure/cnpj-etl/packages.lock.json
+            infrastructure/cnpj-etl.Tests/packages.lock.json
+      - name: Restore
+        run: dotnet restore infrastructure/cnpj-etl.Tests/VitrineFlow.CnpjEtl.Tests.csproj --locked-mode
+      - name: Verify ETL formatting
+        run: dotnet format infrastructure/cnpj-etl/VitrineFlow.CnpjEtl.csproj --verify-no-changes --no-restore
+      - name: Verify test formatting
+        run: dotnet format infrastructure/cnpj-etl.Tests/VitrineFlow.CnpjEtl.Tests.csproj --verify-no-changes --no-restore
+      - name: Build ETL
+        run: dotnet build infrastructure/cnpj-etl/VitrineFlow.CnpjEtl.csproj --configuration Release --no-restore
+      - name: Run ETL tests
+        run: dotnet test infrastructure/cnpj-etl.Tests/VitrineFlow.CnpjEtl.Tests.csproj --configuration Release --no-restore

@@ -15,6 +15,7 @@ $Destination = [System.IO.Path]::GetFullPath($Destination)
 if (-not (Test-Path -LiteralPath $Destination)) {
     New-Item -ItemType Directory -Path $Destination | Out-Null
 }
+Protect-HomologationSecretDirectory -Path $Destination
 
 $randomSecrets = @(
     'postgres_admin_password',
@@ -22,12 +23,15 @@ $randomSecrets = @(
     'n8n_db_password',
     'admin_password',
     'automation_api_key',
+    'cnpj_import_api_key',
+    'suppression_hash_key',
     'n8n_encryption_key'
 )
 
 foreach ($name in $randomSecrets) {
     $path = Join-Path $Destination $name
     if ((Test-Path -LiteralPath $path) -and -not $Force) {
+        Protect-HomologationSecretFile -Path $path
         Write-Host "Preservado: $name"
         continue
     }
@@ -36,6 +40,7 @@ foreach ($name in $randomSecrets) {
         $value = [Convert]::ToBase64String(
             [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
         Set-Content -LiteralPath $path -Value $value -NoNewline -Encoding utf8NoBOM
+        Protect-HomologationSecretFile -Path $path
         Write-Host "Criado: $name"
     }
 }
@@ -45,6 +50,15 @@ if (-not (Test-Path -LiteralPath $searchPath)) {
     Set-Content -LiteralPath $searchPath -Value '' -NoNewline -Encoding utf8NoBOM
     Write-Host 'Criado vazio: search_api_key (preencha somente após contratar o provedor)'
 }
+Protect-HomologationSecretFile -Path $searchPath
+
+$googlePlacesPath = Join-Path $Destination 'google_places_api_key'
+if (-not (Test-Path -LiteralPath $googlePlacesPath)) {
+    Set-Content -LiteralPath $googlePlacesPath -Value '' -NoNewline -Encoding utf8NoBOM
+    Write-Host 'Criado vazio: google_places_api_key (preencha somente após contratar e habilitar a API)'
+}
+Protect-HomologationSecretFile -Path $googlePlacesPath
 
 Write-Host "Segredos separados em: $Destination"
-Write-Host 'Restrinja a leitura dessa pasta ao operador e mantenha uma cópia criptografada fora do servidor.'
+Write-Host 'Permissões privadas aplicadas (0700/0600 no Unix; ACL exclusiva do operador no Windows).'
+Write-Host 'Mantenha uma cópia criptografada fora do servidor.'

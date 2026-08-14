@@ -17,7 +17,7 @@ public sealed class ContactOperationPolicyTests
     }
 
     [Fact]
-    public void OutboundWhatsAppRequiresOptIn()
+    public void OutboundWhatsAppRequestFlagIsNotTreatedAsConsentEvidence()
     {
         var request = new RecordContactRequest(
             "follow_up",
@@ -27,7 +27,8 @@ public sealed class ContactOperationPolicyTests
 
         var errors = ContactOperationPolicy.ValidateContact(request, DateTime.UtcNow);
 
-        Assert.Contains(errors, error => error.Contains("whatsAppOptIn"));
+        Assert.Empty(errors);
+        Assert.True(CommercialConsentPolicy.RequiresPersistedConsent("whatsapp", "follow_up"));
     }
 
     [Fact]
@@ -75,6 +76,85 @@ public sealed class ContactOperationPolicyTests
         var errors = ContactOperationPolicy.ValidateContact(request, now);
 
         Assert.Contains("occurredAt cannot be in the future.", errors);
+    }
+
+    [Theory]
+    [InlineData("outreach")]
+    [InlineData("inbound")]
+    [InlineData("meeting")]
+    [InlineData("note")]
+    public void FollowUpSentStatusRequiresFollowUpContactType(string contactType)
+    {
+        var request = new RecordContactRequest(
+            contactType,
+            "email",
+            "follow_up_sent",
+            "Resultado de acompanhamento inconsistente.");
+
+        var errors = ContactOperationPolicy.ValidateContact(request, DateTime.UtcNow);
+
+        Assert.Contains("status follow_up_sent requires contactType follow_up.", errors);
+    }
+
+    [Fact]
+    public void FollowUpSentStatusIsAcceptedForFollowUpContactType()
+    {
+        var request = new RecordContactRequest(
+            "follow_up",
+            "email",
+            "follow_up_sent",
+            "Acompanhamento comercial registrado.");
+
+        var errors = ContactOperationPolicy.ValidateContact(request, DateTime.UtcNow);
+
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void ExplicitConsentCategoryCannotOverrideServerDerivation()
+    {
+        var request = new RecordContactRequest(
+            "outreach",
+            "whatsapp",
+            "sent",
+            "Contato com categoria adulterada.",
+            ConsentCategory: "follow_up");
+
+        var errors = ContactOperationPolicy.ValidateContact(request, DateTime.UtcNow);
+
+        Assert.Contains(errors, error => error.StartsWith("consentCategory must match"));
+    }
+
+    [Theory]
+    [InlineData(6, 0, false)]
+    [InlineData(7, 0, true)]
+    [InlineData(10, 0, true)]
+    [InlineData(11, 0, false)]
+    [InlineData(8, 1, false)]
+    public void FollowUpIsLimitedToOneEntryBetweenSevenAndTenDays(
+        int daysAfterInitial,
+        int existingFollowUps,
+        bool expectedValid)
+    {
+        var initial = new DateTime(2026, 8, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        var errors = ContactOperationPolicy.ValidateFollowUpSchedule(
+            initial,
+            existingFollowUps,
+            initial.AddDays(daysAfterInitial));
+
+        Assert.Equal(expectedValid, errors.Count == 0);
+    }
+
+    [Fact]
+    public void FollowUpRequiresAnInitialOutreach()
+    {
+        var errors = ContactOperationPolicy.ValidateFollowUpSchedule(
+            initialContactAt: null,
+            existingFollowUps: 0,
+            DateTime.UtcNow);
+
+        Assert.Contains(errors, error => error.Contains("initial outreach"));
     }
 
     [Theory]

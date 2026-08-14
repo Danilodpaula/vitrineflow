@@ -43,9 +43,10 @@ type PreviewSummary = {
   id: string;
   url: string;
   templateKey: string;
-  status: 'active' | 'expired' | 'revoked';
+  status: 'draft' | 'ready' | 'approved' | 'rejected' | 'expired' | 'superseded';
   createdAt: string;
   expiresAt: string;
+  enrichmentRunId?: string | null;
 };
 
 export type LeadQualificationResult = {
@@ -95,6 +96,15 @@ const reviewLabels: Record<QualificationReview['decision'], string> = {
   approved: 'Aprovado',
   rejected: 'Recusado',
   deferred: 'Adiado',
+};
+
+const previewStatusLabels: Record<PreviewSummary['status'], string> = {
+  draft: 'Rascunho',
+  ready: 'Pronto',
+  approved: 'Aprovado',
+  rejected: 'Recusado',
+  expired: 'Expirado',
+  superseded: 'Substituído',
 };
 
 const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
@@ -210,6 +220,8 @@ function QualificationReviewPanel({
   const [feedback, setFeedback] = useState('');
   const [generatingPreview, setGeneratingPreview] = useState(false);
   const [previewFeedback, setPreviewFeedback] = useState('');
+  const [previewReason, setPreviewReason] = useState('');
+  const [reviewingPreview, setReviewingPreview] = useState<'approved' | 'rejected' | null>(null);
   const canApprove = lead.finalScore >= 75
     && lead.investmentCapacity.score >= 22
     && lead.digitalNeed.score >= 22;
@@ -264,6 +276,59 @@ function QualificationReviewPanel({
       setGeneratingPreview(false);
     }
   }
+
+  async function reviewPreview(decision: 'approved' | 'rejected') {
+    if (!lead.preview) return;
+
+    const normalizedReason = previewReason.trim();
+    if (normalizedReason.length < 3) {
+      setPreviewFeedback('Registre um motivo com pelo menos 3 caracteres.');
+      return;
+    }
+
+    setReviewingPreview(decision);
+    setPreviewFeedback('');
+    try {
+      const response = await apiFetch(`/previews/${lead.preview.id}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, reason: normalizedReason }),
+      });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        throw new Error(problem?.message ?? problem?.title ?? 'Não foi possível atualizar o preview.');
+      }
+
+      setPreviewReason('');
+      setPreviewFeedback(decision === 'approved'
+        ? 'Preview aprovado e mantido em acesso privado.'
+        : 'Preview recusado e link revogado imediatamente.');
+      await onReviewed();
+    } catch (error) {
+      setPreviewFeedback(error instanceof Error ? error.message : 'Não foi possível atualizar o preview.');
+    } finally {
+      setReviewingPreview(null);
+    }
+  }
+
+  const previewStatus = lead.preview?.status;
+  const previewReasonIsValid = previewReason.trim().length >= 3;
+  const previewIsAccessible = previewStatus === 'ready' || previewStatus === 'approved';
+  const previewCanRegenerate = !previewStatus
+    || previewStatus === 'rejected'
+    || previewStatus === 'expired'
+    || previewStatus === 'superseded';
+  const previewDescription = !lead.preview
+    ? 'Conteúdo provisório, não indexável e com formulário desativado.'
+    : previewStatus === 'draft'
+      ? 'A geração ainda está sendo preparada.'
+      : previewStatus === 'rejected'
+        ? 'Acesso encerrado. O link anterior não entrega mais o conteúdo.'
+        : previewStatus === 'superseded'
+          ? 'Esta versão foi substituída e o link anterior foi encerrado.'
+        : previewStatus === 'expired'
+          ? 'A validade terminou. Gere um novo link para continuar.'
+          : `Link privado válido até ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(lead.preview.expiresAt))}.${lead.preview.enrichmentRunId ? ' Composto com enriquecimento rastreável.' : ''}`;
 
   return (
     <section className="review-panel" aria-labelledby={`review-${lead.leadId}`}>
@@ -328,20 +393,46 @@ function QualificationReviewPanel({
 
       {lead.review?.decision === 'approved' && (
         <section className="preview-control" aria-label="Preview privado">
-          <div>
+          <div className="preview-control__summary">
             <p className="eyebrow eyebrow--dark">Demonstração privada</p>
-            <h5>{lead.preview?.status === 'active' ? 'Preview disponível' : 'Gerar preview de climatização'}</h5>
-            <p>
-              {lead.preview?.status === 'active'
-                ? `Válido até ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(lead.preview.expiresAt))}.`
-                : 'Conteúdo provisório, não indexável e com formulário desativado.'}
-            </p>
+            <div className="preview-control__title">
+              <h5>{lead.preview ? 'Preview do segmento' : 'Gerar preview do segmento'}</h5>
+              {previewStatus && (
+                <span className={`review-status review-status--preview-${previewStatus}`}>
+                  {previewStatusLabels[previewStatus]}
+                </span>
+              )}
+            </div>
+            <p>{previewDescription}</p>
           </div>
-          {lead.preview?.status === 'active' ? (
-            <a className="button button--primary" href={lead.preview.url} target="_blank" rel="noreferrer">
-              Abrir preview
-            </a>
-          ) : (
+          <div className="preview-control__actions">
+            {previewIsAccessible && lead.preview && (
+              <a className="button button--primary" href={lead.preview.url} target="_blank" rel="noreferrer">
+                Abrir preview
+              </a>
+            )}
+            {previewStatus === 'ready' && (
+              <button
+                className="button button--secondary"
+                type="button"
+                onClick={() => void reviewPreview('approved')}
+                disabled={reviewingPreview !== null || !previewReasonIsValid}
+              >
+                {reviewingPreview === 'approved' ? 'Aprovando…' : 'Aprovar'}
+              </button>
+            )}
+            {previewIsAccessible && (
+              <button
+                className="button button--danger"
+                type="button"
+                onClick={() => void reviewPreview('rejected')}
+                disabled={reviewingPreview !== null || !previewReasonIsValid}
+              >
+                {reviewingPreview === 'rejected' ? 'Revogando…' : 'Recusar e revogar'}
+              </button>
+            )}
+          </div>
+          {previewCanRegenerate && (
             <button
               className="button button--primary"
               type="button"
@@ -350,6 +441,23 @@ function QualificationReviewPanel({
             >
               {generatingPreview ? 'Gerando…' : 'Gerar preview'}
             </button>
+          )}
+          {previewIsAccessible && (
+            <label className="preview-review-field">
+              <span>
+                {previewStatus === 'approved' ? 'Motivo para revogar o acesso' : 'Motivo da decisão'}
+                {' '}(mínimo de 3 caracteres)
+              </span>
+              <textarea
+                value={previewReason}
+                onChange={(event) => setPreviewReason(event.target.value)}
+                minLength={3}
+                maxLength={500}
+                placeholder="Registre a evidência ou o ajuste necessário."
+                disabled={reviewingPreview !== null}
+                required
+              />
+            </label>
           )}
           <p className="review-feedback" aria-live="polite">{previewFeedback}</p>
         </section>

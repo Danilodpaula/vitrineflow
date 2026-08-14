@@ -42,6 +42,9 @@ public sealed record DataRetentionResult(
 
 public static class DataRetentionPolicy
 {
+    public const string SuppressionHashConfigurationKey = "Suppression:HashKey";
+    private const string SuppressionHashVersion = "hmac-sha256:v1";
+
     public static readonly string[] ContactedNoResponseStatuses =
         ["attempted", "sent", "delivered", "follow_up_sent", "no_response"];
 
@@ -50,6 +53,14 @@ public static class DataRetentionPolicy
 
     public static readonly string[] RefusalStatuses =
         ["refused", "opted_out", "do_not_contact"];
+
+    public static readonly string[] CommercialClosureStatuses =
+        ["refused", "removed"];
+
+    public static bool IsCommercialClosureStatus(string? status) =>
+        CommercialClosureStatuses.Contains(
+            status?.Trim().ToLowerInvariant() ?? string.Empty,
+            StringComparer.Ordinal);
 
     public static DataRetentionSettings FromConfiguration(IConfiguration configuration) =>
         new(
@@ -79,6 +90,41 @@ public static class DataRetentionPolicy
     }
 
     public static string CreateSuppressionHash(
+        string hashKey,
+        string sourceType,
+        string? externalId,
+        string normalizedName,
+        string normalizedSegment,
+        string normalizedCity,
+        string normalizedState)
+    {
+        if (!HomologationPolicy.IsStrongSecret(hashKey))
+        {
+            throw new InvalidOperationException(
+                $"{SuppressionHashConfigurationKey} must contain at least 32 non-placeholder characters.");
+        }
+
+        var normalizedSourceType = sourceType.Trim().ToLowerInvariant();
+        var identity = string.IsNullOrWhiteSpace(externalId)
+            ? string.Join(
+                '|',
+                "composite",
+                normalizedName.Trim().ToLowerInvariant(),
+                normalizedSegment.Trim().ToLowerInvariant(),
+                normalizedCity.Trim().ToLowerInvariant(),
+                normalizedState.Trim().ToLowerInvariant())
+            : string.Join(
+                '|',
+                "external",
+                normalizedSourceType,
+                externalId.Trim().ToLowerInvariant());
+        var digest = HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(hashKey),
+            Encoding.UTF8.GetBytes(identity));
+        return $"{SuppressionHashVersion}:{Convert.ToHexString(digest).ToLowerInvariant()}";
+    }
+
+    public static string CreateLegacySuppressionHash(
         string normalizedName,
         string normalizedSegment,
         string normalizedCity,
@@ -92,6 +138,11 @@ public static class DataRetentionPolicy
             normalizedState.Trim().ToLowerInvariant());
         return $"sha256:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant()}";
     }
+
+    public static string GetSuppressionHashKey(IConfiguration configuration) =>
+        configuration[SuppressionHashConfigurationKey]
+        ?? throw new InvalidOperationException(
+            $"{SuppressionHashConfigurationKey} is required for suppression operations.");
 }
 
 public static class DataRetentionRepository
@@ -105,6 +156,7 @@ public static class DataRetentionRepository
         CancellationToken cancellationToken)
     {
         var settings = DataRetentionPolicy.FromConfiguration(configuration);
+        var suppressionHashKey = DataRetentionPolicy.GetSuppressionHashKey(configuration);
         var cutoffs = DataRetentionPolicy.CalculateCutoffs(settings, evaluatedAt);
         var startedAt = DateTime.UtcNow;
 
@@ -129,6 +181,7 @@ public static class DataRetentionRepository
             transaction,
             cutoffs.RefusedDetailsBefore,
             settings.BatchSize,
+            suppressionHashKey,
             cancellationToken);
 
         var interestedOpportunities = await DeleteBusinessesInBatchesAsync(
@@ -315,6 +368,7 @@ public static class DataRetentionRepository
         NpgsqlTransaction transaction,
         DateTime cutoff,
         int batchSize,
+        string suppressionHashKey,
         CancellationToken cancellationToken)
     {
         var total = 0;
@@ -326,6 +380,8 @@ public static class DataRetentionRepository
                 """
                 SELECT
                     business.id,
+                    COALESCE(source.source_type, 'legacy_composite'),
+                    source.external_id,
                     business.normalized_name,
                     business.normalized_segment,
                     business.normalized_city,
@@ -341,9 +397,28 @@ public static class DataRetentionRepository
                             FROM contact_history contact
                             WHERE contact.business_id = business.id
                               AND lower(trim(contact.status)) = ANY(@refusalStatuses)
+                        ), '-infinity'::timestamptz),
+                        COALESCE((
+                            SELECT CASE
+                                WHEN event.status = ANY(@commercialClosureStatuses)
+                                    THEN event.occurred_at
+                                ELSE '-infinity'::timestamptz
+                            END
+                            FROM commercial_pipeline_events event
+                            WHERE event.business_id = business.id
+                            ORDER BY event.occurred_at DESC, event.sequence_number DESC
+                            LIMIT 1
                         ), '-infinity'::timestamptz)
                     ) AS refusal_at
                 FROM businesses business
+                LEFT JOIN LATERAL (
+                    SELECT data_source.source_type, data_source.external_id
+                    FROM data_sources data_source
+                    WHERE data_source.business_id = business.id
+                      AND data_source.external_id IS NOT NULL
+                    ORDER BY data_source.obtained_at DESC, data_source.created_at DESC, data_source.id DESC
+                    LIMIT 1
+                ) source ON true
                 WHERE GREATEST(
                     COALESCE((
                         SELECT MAX(blocked.blocked_at)
@@ -355,6 +430,17 @@ public static class DataRetentionRepository
                         FROM contact_history contact
                         WHERE contact.business_id = business.id
                           AND lower(trim(contact.status)) = ANY(@refusalStatuses)
+                    ), '-infinity'::timestamptz),
+                    COALESCE((
+                        SELECT CASE
+                            WHEN event.status = ANY(@commercialClosureStatuses)
+                                THEN event.occurred_at
+                            ELSE '-infinity'::timestamptz
+                        END
+                        FROM commercial_pipeline_events event
+                        WHERE event.business_id = business.id
+                        ORDER BY event.occurred_at DESC, event.sequence_number DESC
+                        LIMIT 1
                     ), '-infinity'::timestamptz)
                 ) <= @cutoff
                 AND (
@@ -367,6 +453,13 @@ public static class DataRetentionRepository
                         WHERE contact.business_id = business.id
                           AND lower(trim(contact.status)) = ANY(@refusalStatuses)
                     )
+                    OR COALESCE((
+                        SELECT event.status = ANY(@commercialClosureStatuses)
+                        FROM commercial_pipeline_events event
+                        WHERE event.business_id = business.id
+                        ORDER BY event.occurred_at DESC, event.sequence_number DESC
+                        LIMIT 1
+                    ), false)
                 )
                 ORDER BY business.updated_at
                 LIMIT @batchSize
@@ -378,17 +471,23 @@ public static class DataRetentionRepository
                 command.Parameters.AddWithValue("cutoff", cutoff);
                 command.Parameters.AddWithValue("batchSize", batchSize);
                 command.Parameters.AddWithValue("refusalStatuses", DataRetentionPolicy.RefusalStatuses);
+                command.Parameters.AddWithValue(
+                    "commercialClosureStatuses",
+                    DataRetentionPolicy.CommercialClosureStatuses);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     candidates.Add(new RefusedBusinessCandidate(
                         reader.GetGuid(0),
                         DataRetentionPolicy.CreateSuppressionHash(
+                            suppressionHashKey,
                             reader.GetString(1),
-                            reader.GetString(2),
+                            reader.IsDBNull(2) ? null : reader.GetString(2),
                             reader.GetString(3),
-                            reader.GetString(4)),
-                        reader.GetDateTime(5)));
+                            reader.GetString(4),
+                            reader.GetString(5),
+                            reader.GetString(6)),
+                        reader.GetDateTime(7)));
                 }
             }
 
@@ -473,7 +572,14 @@ public static class DataRetentionRepository
                 WITH candidates AS MATERIALIZED (
                     SELECT business.id
                     FROM businesses business
-                    WHERE {{predicate}}
+                    WHERE NOT COALESCE((
+                        SELECT event.status = ANY(@commercialClosureStatuses)
+                        FROM commercial_pipeline_events event
+                        WHERE event.business_id = business.id
+                        ORDER BY event.occurred_at DESC, event.sequence_number DESC
+                        LIMIT 1
+                    ), false)
+                      AND {{predicate}}
                     ORDER BY business.updated_at
                     LIMIT @batchSize
                     FOR UPDATE SKIP LOCKED
@@ -503,6 +609,9 @@ public static class DataRetentionRepository
             command.Parameters.AddWithValue("contactedNoResponseStatuses", DataRetentionPolicy.ContactedNoResponseStatuses);
             command.Parameters.AddWithValue("interestedStatuses", DataRetentionPolicy.InterestedStatuses);
             command.Parameters.AddWithValue("refusalStatuses", DataRetentionPolicy.RefusalStatuses);
+            command.Parameters.AddWithValue(
+                "commercialClosureStatuses",
+                DataRetentionPolicy.CommercialClosureStatuses);
             deleted = (int)(await command.ExecuteScalarAsync(cancellationToken) ?? 0);
             total += deleted;
         }

@@ -539,12 +539,18 @@ public static class WebsitePresenceRepository
                 ORDER BY wc.checked_at DESC, wc.id DESC
                 LIMIT 1
             ) latest_check ON true
-            WHERE b.is_fictitious = true
-              AND b.status <> 'blocked'
+            WHERE b.status <> 'blocked'
               AND NOT EXISTS (
                 SELECT 1 FROM blocklist_entries block
                 WHERE block.business_id = b.id
               )
+              AND NOT COALESCE((
+                SELECT event.status IN ('refused', 'removed')
+                FROM commercial_pipeline_events event
+                WHERE event.business_id = b.id
+                ORDER BY event.occurred_at DESC, event.sequence_number DESC
+                LIMIT 1
+              ), false)
             ORDER BY b.created_at DESC;
             """,
             connection);
@@ -576,12 +582,21 @@ public static class WebsitePresenceRepository
             return ContactOperationsRepository.BlockedResult(businessId);
         }
 
+        if (await CommercialOperationsRepository.IsCommerciallyClosedAsync(
+            connection,
+            null,
+            businessId,
+            cancellationToken))
+        {
+            return CommercialOperationsRepository.CommerciallyClosedResult(businessId);
+        }
+
         var businessName = await FindBusinessNameAsync(connection, businessId, cancellationToken);
         if (businessName is null)
         {
             return Results.NotFound(new ApiError(
                 "business_not_found",
-                "No fictitious business was found for the provided id.",
+                "No business was found for the provided id.",
                 new[] { $"Business id: {businessId}" }));
         }
 
@@ -643,7 +658,7 @@ public static class WebsitePresenceRepository
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT display_name FROM businesses WHERE id = @id AND is_fictitious = true;",
+            "SELECT display_name FROM businesses WHERE id = @id;",
             connection);
         command.Parameters.AddWithValue("id", businessId);
         return await command.ExecuteScalarAsync(cancellationToken) as string;

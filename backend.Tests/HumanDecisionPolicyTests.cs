@@ -87,6 +87,21 @@ public sealed class HumanDecisionPolicyTests
         Assert.False(HumanDecisionPolicy.IsAuthorized(Decision("approved", actionAt.AddMinutes(1)), actionAt));
     }
 
+    [Theory]
+    [InlineData("refused", false)]
+    [InlineData("removed", false)]
+    [InlineData("approved", true)]
+    [InlineData("contacted", true)]
+    [InlineData(null, true)]
+    public void TerminalCommercialStatusBlocksDecisionRecordingAndGate(
+        string? commercialStatus,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            HumanDecisionPolicy.CanRecordOrAuthorizeForCommercialStatus(commercialStatus));
+    }
+
     private static HumanDecisionSnapshot Decision(string decision, DateTime decidedAt) =>
         new(Guid.NewGuid(), "contact", decision, "Motivo documentado.", "danilo", decidedAt);
 }

@@ -49,7 +49,8 @@ public sealed record RealSourceStatusResponse(
     bool CnpjOpenDataReady,
     bool OpenStreetMapReady,
     bool LicensedSearchReady,
-    string LicensedSearchProvider);
+    string LicensedSearchProvider,
+    bool GooglePlacesReady);
 
 public static class RealSourcePolicy
 {
@@ -72,7 +73,7 @@ public static class RealSourcePolicy
 
     public static bool IsCnpjOpenDataReady(IConfiguration configuration) =>
         IsEnabled(configuration)
-        && IsUsableSecret(configuration["Automation:ApiKey"]);
+        && IsUsableSecret(configuration[AutomationAuthorization.CnpjImportConfigurationKey]);
 
     public static bool IsLicensedSearchReady(IConfiguration configuration) =>
         IsEnabled(configuration)
@@ -88,7 +89,8 @@ public static class RealSourcePolicy
         IsCnpjOpenDataReady(configuration),
         IsOpenStreetMapReady(configuration),
         IsLicensedSearchReady(configuration),
-        configuration["Search:Provider"]?.Trim().ToLowerInvariant() ?? string.Empty);
+        configuration["Search:Provider"]?.Trim().ToLowerInvariant() ?? string.Empty,
+        GooglePlacesPolicy.IsReady(configuration));
 
     public static IReadOnlyList<string> ValidateCnpjImport(
         CnpjOpenDataImportRequest request,
@@ -344,9 +346,16 @@ public static class RealSourceEndpoints
         CnpjOpenDataImportRequest request,
         CancellationToken cancellationToken)
     {
-        if (!AutomationAuthorization.IsAuthorized(httpRequest, configuration))
+        if (!AutomationAuthorization.IsCnpjImportAuthorized(httpRequest, configuration))
         {
             return Results.Unauthorized();
+        }
+
+        if (!RealSourcePolicy.IsCnpjOpenDataReady(configuration))
+        {
+            return Unavailable(
+                "cnpj_open_data_not_configured",
+                "CNPJ open-data import is disabled or missing a dedicated non-placeholder credential.");
         }
 
         var errors = RealSourcePolicy.ValidateCnpjImport(request, configuration);
@@ -593,16 +602,16 @@ public static class RealSourceEndpoints
     private static object OpenStreetMapResponse(
         IReadOnlyList<OpenStreetMapCandidate> candidates,
         bool cachedResult) => new
-    {
-        sourceType = RealSourcePolicy.OpenStreetMap,
-        provider = "OpenStreetMap Nominatim",
-        attribution = "© OpenStreetMap contributors",
-        licenseUrl = "https://www.openstreetmap.org/copyright",
-        cached = cachedResult,
-        persisted = false,
-        requiresHumanConfirmation = true,
-        candidates
-    };
+        {
+            sourceType = RealSourcePolicy.OpenStreetMap,
+            provider = "OpenStreetMap Nominatim",
+            attribution = "© OpenStreetMap contributors",
+            licenseUrl = "https://www.openstreetmap.org/copyright",
+            cached = cachedResult,
+            persisted = false,
+            requiresHumanConfirmation = true,
+            candidates
+        };
 
     private static IResult ValidationFailure(string message, IReadOnlyList<string> errors) =>
         Results.BadRequest(new ApiError("validation_failed", message, errors));

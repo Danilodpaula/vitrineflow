@@ -11,7 +11,7 @@ em produção. Nenhum deploy é executado automaticamente pelo repositório.
 | Painel | `https://ADMIN_HOST` por meio do Caddy | senha administrativa exclusiva |
 | Preview | `https://PREVIEW_HOST` por meio do Caddy | tokens privados persistidos no banco |
 | n8n | `https://N8N_HOST` por meio do Caddy | conta própria do n8n e chave de criptografia exclusiva |
-| Backend | somente redes Docker | usuário PostgreSQL e chave de automação próprios |
+| Backend | somente redes Docker | usuário PostgreSQL, chave de automação e chave CNPJ próprias |
 | PostgreSQL | somente rede interna `data` | admin, backend e n8n com senhas distintas |
 
 O [HTTPS automático do Caddy](https://caddyserver.com/docs/automatic-https)
@@ -53,19 +53,34 @@ Os arquivos obrigatórios são:
 - `n8n_db_password`;
 - `admin_password`;
 - `automation_api_key`;
+- `cnpj_import_api_key`;
+- `suppression_hash_key`, usada somente pelo backend para HMAC versionado da
+  lista de não contato;
 - `n8n_encryption_key`;
-- `search_api_key`, que permanece vazio enquanto não houver contrato de busca.
+- `search_api_key`, que permanece vazio enquanto não houver contrato de busca;
+- `google_places_api_key`, que permanece vazio enquanto a integração estiver desativada.
 
 O gerador preserva arquivos existentes por padrão. `-Force` gira todos os
 segredos e não deve ser usado em um ambiente já inicializado: mudar senhas do
-PostgreSQL somente nos arquivos não altera os usuários existentes. Guarde uma
+PostgreSQL somente nos arquivos não altera os usuários existentes; girar
+`suppression_hash_key` sem uma migração coordenada também impede reconhecer
+hashes de supressão anteriores. Guarde uma
 cópia criptografada da pasta de segredos fora do servidor e restrinja sua leitura
 ao operador.
 
-O workflow n8n atual lê apenas a chave de automação pelo ambiente do processo.
-O wrapper carrega essa chave do arquivo depois que o container inicia, evitando
-que o valor apareça no modelo do Compose. Por isso, importe somente workflows
-revisados e mantenha pacotes comunitários desativados.
+O gerador aplica modo `0700` à pasta e `0600` aos arquivos no Unix; no Windows,
+remove herança e concede acesso somente ao operador atual. O preflight exige
+essas permissões, rejeita symlinks/reparse points e falha se qualquer arquivo da
+pasta estiver mais aberto.
+
+O n8n recebe somente os secrets necessários ao próprio serviço (banco e chave
+de criptografia). `N8N_BLOCK_ENV_ACCESS_IN_NODE=true` impede expressions e
+Code nodes de ler o ambiente. Para o workflow fictício, crie manualmente uma
+credencial **Header Auth** cifrada no n8n, com header
+`X-VitrineFlow-Automation-Key` e o valor de `automation_api_key`, e associe-a
+aos três nodes HTTP após importar o JSON. A chave `cnpj_import_api_key` pertence
+exclusivamente ao ETL externo: ela não é montada no n8n e a chave geral de
+automação não autoriza `/sources/cnpj/import`.
 
 ## 2. Preflight
 
@@ -83,8 +98,9 @@ pwsh ./infrastructure/scripts/Test-Homologation.ps1 -SkipDns
 
 O preflight falha se encontrar hostname de exemplo, DNS inválido, reutilização
 de senha, banco compartilhado, segredo curto ou qualquer porta publicada por um
-serviço diferente do gateway. Ele também renderiza o Compose sem imprimir
-valores secretos.
+serviço diferente do gateway. Também verifica `0700/0600` (ou ACL privada),
+renderiza o Compose sem imprimir valores secretos e exige que todas as
+credenciais tenham valores distintos.
 
 ## 3. Inicialização
 
@@ -97,7 +113,8 @@ docker compose `
 
 Na primeira inicialização, o PostgreSQL cria bancos e usuários separados. O
 backend em `Staging` falha fechado se HTTPS, proxy, senha administrativa, chave
-de automação ou senha do banco estiverem ausentes, fracos ou repetidos.
+de automação, chave CNPJ ou senha do banco estiverem ausentes, fracos ou
+repetidos.
 
 Confira o estado sem revelar o ambiente resolvido:
 

@@ -26,7 +26,9 @@ public sealed class HomologationPolicyTests
             ["Preview:PublicBaseUrl"] = "https://preview.homolog.example.com",
             ["Database:Password"] = new string('d', 32),
             ["AdminAuth:Password"] = new string('a', 32),
-            ["Automation:ApiKey"] = new string('k', 32)
+            ["Automation:ApiKey"] = new string('k', 32),
+            ["CnpjImport:ApiKey"] = new string('c', 32),
+            ["Suppression:HashKey"] = new string('s', 32)
         });
 
         Assert.Empty(HomologationPolicy.Validate(configuration, HomologationPolicy.EnvironmentName));
@@ -42,9 +44,11 @@ public sealed class HomologationPolicyTests
             ["AdminAuth:RequireHttps"] = "true",
             ["AdminAuth:AllowedOrigin"] = "https://admin.homolog.example.com",
             ["Preview:PublicBaseUrl"] = "https://preview.homolog.example.com",
-            ["Database:Password"] = repeated,
-            ["AdminAuth:Password"] = repeated,
-            ["Automation:ApiKey"] = new string('k', 32)
+            ["Database:Password"] = new string('d', 32),
+            ["AdminAuth:Password"] = new string('a', 32),
+            ["Automation:ApiKey"] = repeated,
+            ["CnpjImport:ApiKey"] = repeated,
+            ["Suppression:HashKey"] = new string('s', 32)
         });
 
         Assert.Contains(

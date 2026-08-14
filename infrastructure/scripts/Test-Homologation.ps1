@@ -59,12 +59,18 @@ if ($environment.BACKEND_DB_NAME -eq $environment.N8N_DB_NAME -or
 }
 
 $secretDirectory = Get-HomologationPath -Value $environment.HOMOLOG_SECRETS_DIR -Root $root
+if (-not (Test-Path -LiteralPath $secretDirectory -PathType Container)) {
+    throw "Missing secret directory: $secretDirectory"
+}
+Assert-HomologationSecretPermissions -Path $secretDirectory -Directory
 $requiredSecrets = @(
     'postgres_admin_password',
     'backend_db_password',
     'n8n_db_password',
     'admin_password',
     'automation_api_key',
+    'cnpj_import_api_key',
+    'suppression_hash_key',
     'n8n_encryption_key'
 )
 $secretHashes = @()
@@ -73,6 +79,7 @@ foreach ($name in $requiredSecrets) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "Missing secret file: $name"
     }
+    Assert-HomologationSecretPermissions -Path $path
     $value = (Get-Content -Raw -LiteralPath $path).Trim()
     if ($value.Length -lt 32 -or $value -match 'replace-with|change-me') {
         throw "Secret $name must contain at least 32 non-placeholder characters."
@@ -86,6 +93,12 @@ if (($secretHashes | Select-Object -Unique).Count -ne $secretHashes.Count) {
 
 if (-not (Test-Path -LiteralPath (Join-Path $secretDirectory 'search_api_key'))) {
     throw 'Missing search_api_key file. It may remain empty while real sources are disabled.'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $secretDirectory 'google_places_api_key'))) {
+    throw 'Missing google_places_api_key file. It may remain empty while Google Places is disabled.'
+}
+foreach ($secretFile in Get-ChildItem -LiteralPath $secretDirectory -File -Force) {
+    Assert-HomologationSecretPermissions -Path $secretFile.FullName
 }
 
 Invoke-HomologationCompose -EnvironmentFile $EnvironmentFile -Arguments @('config', '--quiet')

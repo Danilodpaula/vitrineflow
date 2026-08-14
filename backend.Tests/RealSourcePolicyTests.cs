@@ -18,6 +18,25 @@ public sealed class RealSourcePolicyTests
     }
 
     [Fact]
+    public void CnpjReadinessRequiresDedicatedImportCredential()
+    {
+        var generalOnly = Configuration(new Dictionary<string, string?>
+        {
+            ["RealSources:Enabled"] = "true",
+            ["Automation:ApiKey"] = new string('a', 32)
+        });
+        var dedicated = Configuration(new Dictionary<string, string?>
+        {
+            ["RealSources:Enabled"] = "true",
+            ["Automation:ApiKey"] = new string('a', 32),
+            [AutomationAuthorization.CnpjImportConfigurationKey] = new string('c', 32)
+        });
+
+        Assert.False(RealSourcePolicy.IsCnpjOpenDataReady(generalOnly));
+        Assert.True(RealSourcePolicy.IsCnpjOpenDataReady(dedicated));
+    }
+
+    [Fact]
     public void ActiveOfficialCnpjRecordCanBeAdaptedWithoutPersonalData()
     {
         var configuration = Configuration(new Dictionary<string, string?>
@@ -84,6 +103,53 @@ public sealed class RealSourcePolicyTests
 
         Assert.NotEmpty(BusinessImportPolicy.Validate(adapted));
         Assert.Empty(BusinessImportPolicy.Validate(adapted, allowOfficialRealSource: true));
+    }
+
+    [Fact]
+    public void OfficialBusinessCanEnterGeneralQualificationDiagnosisAndPreviewFlow()
+    {
+        var imported = RealSourcePolicy.ToBusinessImport(ValidCnpjRequest());
+
+        Assert.False(imported.IsFictitious);
+        Assert.True(BusinessReadScopePolicy.Includes(BusinessReadScope.All, imported.IsFictitious));
+        Assert.False(BusinessReadScopePolicy.Includes(
+            BusinessReadScope.FictitiousOnly,
+            imported.IsFictitious));
+
+        Assert.True(WebsitePresencePolicy.TryNormalizeWebsiteUrl(
+            "https://empresa.example/",
+            out var website,
+            out _,
+            out _));
+        Assert.Equal("empresa.example", website!.Host);
+
+        var qualification = LeadQualificationEngine.Evaluate(new LeadQualificationInput(
+            imported.ExternalId!,
+            imported.DisplayName,
+            imported.Segment,
+            IsActive: true,
+            YearsInOperation: 3,
+            HasVisibleCommercialStructure: true,
+            OffersHighValueOrRecurringServices: true,
+            HasPreviousBrandOrDigitalInvestment: false,
+            HasOrganizedCommercialChannels: true,
+            HasRecentPublicActivity: true,
+            HasOwnWebsite: true,
+            WebsiteWorksWellOnMobile: false,
+            WebsiteIsSlowOrHardToNavigate: true,
+            HasBrokenLinks: true,
+            HasVisibleContactOrQuote: false,
+            HasFragmentedOrInconsistentInformation: true,
+            HasUsefulContentWithAuthorizationPotential: true,
+            HasPublicCommercialContact: true,
+            ProblemHasDemonstrableEvidence: true,
+            DecisionLikelyConcentrated: false,
+            ScopeFitsControlledPackage: true,
+            HumanReviewedQualification: true,
+            HumanConfirmedCommercialChannel: true));
+
+        Assert.True(qualification.Decision.CanEnterPreviewQueue);
+        Assert.Equal("eletrica-v1", PreviewTemplateCatalog.Select(imported.Segment).Key);
     }
 
     [Fact]

@@ -62,7 +62,8 @@ public sealed record PreviewSummary(
     string TemplateKey,
     string Status,
     DateTime CreatedAt,
-    DateTime ExpiresAt);
+    DateTime ExpiresAt,
+    Guid? EnrichmentRunId = null);
 
 public sealed record LeadQualificationResult(
     string LeadId,

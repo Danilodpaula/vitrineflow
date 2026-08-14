@@ -16,6 +16,44 @@ permissions:
   contents: read
 
 jobs:
+  security-audit:
+    name: Dependency and secret audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            admin-web/package-lock.json
+            website-templates/package-lock.json
+      - name: Audit NuGet dependencies
+        run: |
+          dotnet restore backend.Tests/VitrineFlow.Tests.csproj --locked-mode
+          dotnet list backend/VitrineFlow.Api.csproj package --vulnerable --include-transitive
+          dotnet list backend.Tests/VitrineFlow.Tests.csproj package --vulnerable --include-transitive
+      - name: Audit admin runtime dependencies
+        working-directory: admin-web
+        run: npm audit --omit=dev --audit-level=high
+      - name: Audit preview test dependencies
+        working-directory: website-templates
+        run: npm audit --audit-level=high
+      - name: Scan repository history for committed secrets
+        run: >-
+          docker run --rm
+          --network none
+          --cap-drop ALL
+          --volume "$GITHUB_WORKSPACE:/repo:ro"
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner --log-opts="--all" /repo
+
   backend:
     name: Backend
     runs-on: ubuntu-latest
@@ -23,17 +61,19 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
           dotnet-version: 8.0.x
           cache: true
-          cache-dependency-path: backend/VitrineFlow.Api.csproj
-      - run: dotnet restore
+          cache-dependency-path: |
+            backend/packages.lock.json
+            backend.Tests/packages.lock.json
+      - run: dotnet restore ../backend.Tests/VitrineFlow.Tests.csproj --locked-mode
       - run: dotnet build --configuration Release --no-restore
       - name: Run backend tests
         working-directory: backend.Tests
-        run: dotnet test --configuration Release
+        run: dotnet test --configuration Release --no-restore
 
   admin-web:
     name: Admin web
@@ -42,8 +82,8 @@ jobs:
       run:
         working-directory: admin-web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 22
           cache: npm
@@ -58,8 +98,8 @@ jobs:
       run:
         working-directory: website-templates
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 22
           cache: npm
@@ -74,7 +114,7 @@ jobs:
     name: Homologation config
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Validate Compose model
         run: docker compose --env-file .env.homologation.example -f docker-compose.homologation.yml config --quiet
       - name: Validate Caddyfile
@@ -85,7 +125,7 @@ jobs:
             -e N8N_HOST=n8n.homolog.example.com \
             -e CADDY_ACME_EMAIL=operator@example.com \
             -v "$PWD/infrastructure/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            caddy:2.11.4-alpine \
+            caddy:2.11.4-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648 \
             caddy validate --config /etc/caddy/Caddyfile
       - name: Validate PostgreSQL initializer
         run: sh -n infrastructure/postgres/init-homologation.sh

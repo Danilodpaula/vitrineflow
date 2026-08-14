@@ -1,4 +1,6 @@
 using System.Threading.RateLimiting;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -27,6 +29,9 @@ var trustForwardedHeaders = builder.Configuration.GetValue("Proxy:TrustForwarded
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(
+        new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddSingleton<WebsiteProbe>();
 builder.Services.AddHostedService<DataRetentionWorker>();
 builder.Services.AddMemoryCache();
@@ -34,6 +39,9 @@ builder.Services.AddHttpClient("openstreetmap", client =>
     client.Timeout = TimeSpan.FromSeconds(12));
 builder.Services.AddHttpClient("licensed-search", client =>
     client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient("google-places", client =>
+    client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddTransient<GooglePlacesClient>();
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -125,6 +133,16 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1)
             }));
     options.AddPolicy("licensed-domain-search", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.Identity?.Name ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 10,
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+    options.AddPolicy("trusted-enrichment", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.User.Identity?.Name ?? "anonymous",
             _ => new FixedWindowRateLimiterOptions
@@ -319,22 +337,61 @@ app.MapPost("/sources/licensed-search/domains", RealSourceEndpoints.SearchLicens
     .WithTags("Real sources")
     .WithSummary("Returns transient domain candidates from a configured licensed search provider.");
 
+app.MapPost("/sources/google-places/match", GooglePlacesEndpoints.MatchAsync)
+    .RequireAuthorization()
+    .RequireRateLimiting("trusted-enrichment")
+    .WithTags("Real sources")
+    .WithSummary("Returns transient identity candidates from Google Places; provider content is not persisted.");
+
+app.MapGet("/enrichment-runs", TrustedEnrichmentPipeline.ListLatestAsync)
+    .RequireAuthorization()
+    .WithTags("Trusted enrichment")
+    .WithSummary("Lists the latest traceable enrichment run for each business.");
+
+app.MapGet("/enrichment-runs/{runId:guid}", TrustedEnrichmentPipeline.GetByRunIdAsync)
+    .RequireAuthorization()
+    .WithTags("Trusted enrichment")
+    .WithSummary("Gets one enrichment run with evidence, confidence and field provenance.");
+
+app.MapGet(
+        "/businesses/{businessId:guid}/enrichment/latest",
+        TrustedEnrichmentPipeline.GetLatestAsync)
+    .RequireAuthorization()
+    .WithTags("Trusted enrichment")
+    .WithSummary("Gets the latest completed enrichment for one business.");
+
+app.MapPost(
+        "/businesses/{businessId:guid}/enrichment-runs",
+        TrustedEnrichmentPipeline.RunSuppliedAsync)
+    .RequireAuthorization()
+    .RequireRateLimiting("trusted-enrichment")
+    .WithTags("Trusted enrichment")
+    .WithSummary("Persists supplied allowlisted evidence and automatically recomposes an eligible private preview.");
+
+app.MapPost(
+        "/businesses/{businessId:guid}/enrichment/automatic",
+        TrustedEnrichmentPipeline.RunAutomaticAsync)
+    .RequireAuthorization()
+    .RequireRateLimiting("trusted-enrichment")
+    .WithTags("Trusted enrichment")
+    .WithSummary("Crosses stored trusted sources, optionally compares Google identity metadata and recomposes an eligible preview.");
+
 app.MapGet("/test-businesses", BusinessRepository.ListTestBusinessesAsync)
     .RequireAuthorization()
     .WithTags("Test businesses")
-    .WithSummary("Lists imported businesses. Kept as a compatibility route for the local workflow.");
+    .WithSummary("Lists only fictitious imported businesses for the local test workflow.");
 
 app.MapGet("/test-businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync)
     .RequireAuthorization()
     .WithTags("Test businesses")
-    .WithSummary("Gets an imported business by id. Kept as a compatibility route.");
+    .WithSummary("Gets a fictitious imported business by id for the local test workflow.");
 
-app.MapGet("/businesses", BusinessRepository.ListTestBusinessesAsync)
+app.MapGet("/businesses", BusinessRepository.ListBusinessesAsync)
     .RequireAuthorization()
     .WithTags("Controlled imports")
     .WithSummary("Lists fictitious and official-source businesses.");
 
-app.MapGet("/businesses/{id:guid}", BusinessRepository.GetTestBusinessAsync)
+app.MapGet("/businesses/{id:guid}", BusinessRepository.GetBusinessAsync)
     .RequireAuthorization()
     .WithTags("Controlled imports")
     .WithSummary("Gets a fictitious or official-source business by id.");
@@ -354,15 +411,20 @@ app.MapGet("/leads/qualification", QualificationRepository.ListLatestAsync)
     .WithTags("Lead qualification")
     .WithSummary("Lists leads scored by investment capacity, digital need and sales ease.");
 
-app.MapGet("/preview-queue", async (
-        HttpContext context,
+app.MapGet("/preview-queue", QualificationRepository.ListPreviewQueueAsync)
+    .RequireAuthorization()
+    .WithTags("Lead qualification")
+    .WithSummary("Lists qualified and manually reviewed leads, including private preview capabilities, for the authenticated admin only.");
+
+app.MapGet("/test-preview-queue", async (
+        HttpRequest httpRequest,
         IConfiguration configuration,
         CancellationToken cancellationToken) =>
-    AdminAuthenticationEndpoints.IsAdminOrAutomationAuthorized(context, configuration)
-        ? await QualificationRepository.ListPreviewQueueAsync(configuration, cancellationToken)
+    AutomationAuthorization.IsAuthorized(httpRequest, configuration)
+        ? await QualificationRepository.ListTestPreviewQueueAsync(configuration, cancellationToken)
         : Results.Unauthorized())
-    .WithTags("Lead qualification")
-    .WithSummary("Lists only leads qualified and manually reviewed for preview generation.");
+    .WithTags("Test businesses")
+    .WithSummary("Lists only fictitious qualified leads for the local automation workflow.");
 
 app.MapPost("/leads/qualification/evaluate", (LeadQualificationInput input) =>
     Results.Ok(LeadQualificationEngine.Evaluate(input)))
@@ -370,18 +432,25 @@ app.MapPost("/leads/qualification/evaluate", (LeadQualificationInput input) =>
     .WithTags("Lead qualification")
     .WithSummary("Evaluates a lead using observable business signals and manual confirmations.");
 
-app.MapPost("/businesses/{businessId:guid}/qualification", async (
+app.MapPost(
+        "/businesses/{businessId:guid}/qualification",
+        QualificationRepository.EvaluateAndStoreAsync)
+    .RequireAuthorization()
+    .WithTags("Lead qualification")
+    .WithSummary("Evaluates a business and persists the score, evidence and authenticated audit record.");
+
+app.MapPost("/test-businesses/{businessId:guid}/qualification", async (
         HttpRequest httpRequest,
         IConfiguration configuration,
         Guid businessId,
         LeadQualificationInput input,
         CancellationToken cancellationToken) =>
     AutomationAuthorization.IsAuthorized(httpRequest, configuration)
-        ? await QualificationRepository.EvaluateAndStoreAsync(configuration, businessId, input, cancellationToken)
+        ? await QualificationRepository.EvaluateAndStoreTestAsync(configuration, businessId, input, cancellationToken)
         : Results.Unauthorized())
     .WithMetadata(new SkipAdminAntiforgeryMetadata())
-    .WithTags("Lead qualification")
-    .WithSummary("Evaluates a fictitious business and persists the score, evidence and audit record.");
+    .WithTags("Test businesses")
+    .WithSummary("Evaluates only a fictitious business for the local automation workflow.");
 
 app.MapPost("/businesses/{businessId:guid}/qualification/review", QualificationRepository.ReviewAsync)
     .RequireAuthorization()
@@ -397,6 +466,11 @@ app.MapGet("/previews/{token}", PreviewRepository.GetByTokenAsync)
     .WithTags("Private previews")
     .WithSummary("Returns non-sensitive content for a valid private preview token.");
 
+app.MapPost("/previews/{previewId:guid}/review", PreviewRepository.ReviewAsync)
+    .RequireAuthorization()
+    .WithTags("Private previews")
+    .WithSummary("Approves a ready preview or rejects it and revokes its access token.");
+
 app.MapGet("/contact-operations", ContactOperationsRepository.ListAsync)
     .RequireAuthorization()
     .WithTags("Contact operations")
@@ -411,6 +485,91 @@ app.MapPost("/businesses/{businessId:guid}/block", ContactOperationsRepository.B
     .RequireAuthorization()
     .WithTags("Contact operations")
     .WithSummary("Stops new actions and stores a minimal suppression hash.");
+
+app.MapGet("/commercial-pipeline", CommercialOperationsRepository.ListPipelineAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial operations")
+    .WithSummary("Lists the current commercial pipeline projection and its append-only history.");
+
+app.MapPost(
+        "/businesses/{businessId:guid}/commercial-pipeline",
+        CommercialOperationsRepository.RecordPipelineEventAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial operations")
+    .WithSummary("Records a reviewed commercial pipeline transition without sending an external message.");
+
+app.MapGet(
+        "/communication-consents",
+        CommercialOperationsRepository.ListAllConsentsAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial consent")
+    .WithSummary("Lists consent projections and append-only evidence history for the operations panel.");
+
+app.MapGet(
+        "/businesses/{businessId:guid}/communication-consents",
+        CommercialOperationsRepository.ListConsentsAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial consent")
+    .WithSummary("Lists active communication consent by channel and its append-only evidence history.");
+
+app.MapPost(
+        "/businesses/{businessId:guid}/communication-consents",
+        CommercialOperationsRepository.GrantConsentAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial consent")
+    .WithSummary("Persists a channel-specific consent grant with origin, date, categories and evidence.");
+
+app.MapPost(
+        "/businesses/{businessId:guid}/communication-consents/{channel}/revoke",
+        CommercialOperationsRepository.RevokeConsentAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial consent")
+    .WithSummary("Appends a channel-specific or category-specific consent revocation.");
+
+app.MapGet(
+        "/commercial-responses",
+        CommercialOperationsRepository.ListAllResponsesAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial operations")
+    .WithSummary("Lists manually recorded response history for the operations panel.");
+
+app.MapGet(
+        "/businesses/{businessId:guid}/commercial-responses",
+        CommercialOperationsRepository.ListResponsesAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial operations")
+    .WithSummary("Lists manually recorded commercial responses; no external messages are sent.");
+
+app.MapPost(
+        "/businesses/{businessId:guid}/commercial-responses",
+        CommercialOperationsRepository.RecordResponseAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial operations")
+    .WithSummary("Records an outcome; refusal closes the commercial path and opt-out applies global suppression.");
+
+app.MapGet("/commercial-templates", CommercialOperationsRepository.ListTemplatesAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial templates")
+    .WithSummary("Lists immutable versions of initial email, follow-up and proposal templates and reviews.");
+
+app.MapPost("/commercial-templates", CommercialOperationsRepository.CreateTemplateAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial templates")
+    .WithSummary("Creates a draft template version with required identity, reason and removal placeholders.");
+
+app.MapPost(
+        "/commercial-templates/{templateId:guid}/reviews",
+        CommercialOperationsRepository.ReviewTemplateAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial templates")
+    .WithSummary("Appends an approval or rejection review to a commercial template version.");
+
+app.MapPost(
+        "/businesses/{businessId:guid}/commercial-templates/{templateId:guid}/preview",
+        CommercialOperationsRepository.RenderTemplateAsync)
+    .RequireAuthorization()
+    .WithTags("Commercial templates")
+    .WithSummary("Renders a preview from the latest-approved template without any external delivery.");
 
 app.MapGet("/human-decisions", HumanDecisionRepository.ListAsync)
     .RequireAuthorization()
